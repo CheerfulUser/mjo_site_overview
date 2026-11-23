@@ -1,0 +1,148 @@
+{
+ "note": "Place labels (build_place_labels.py): Māori name first; m east/north of the summit, z relative to the summit ground with Earth curvature.",
+ "labels": [
+  {
+   "label": "Takapō / Lake Tekapo",
+   "maori": "Takapō",
+   "english": "Lake Tekapo",
+   "kind": "lake",
+   "x_east_m": 4511,
+   "y_north_m": 9672,
+   "z_m": -289,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "111211"
+  },
+  {
+   "label": "Takamana / Lake Alexandrina",
+   "maori": "Takamana",
+   "english": "Lake Alexandrina",
+   "kind": "lake",
+   "x_east_m": -1475,
+   "y_north_m": 4582,
+   "z_m": -280,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "10078"
+  },
+  {
+   "label": "Lake Pukaki",
+   "maori": null,
+   "english": "Lake Pukaki",
+   "kind": "lake",
+   "x_east_m": -23653,
+   "y_north_m": -4053,
+   "z_m": -512,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "111086"
+  },
+  {
+   "label": "Lake McGregor",
+   "maori": null,
+   "english": "Lake McGregor",
+   "kind": "lake",
+   "x_east_m": 295,
+   "y_north_m": 5501,
+   "z_m": -283,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "13498"
+  },
+  {
+   "label": "Takapō / Lake Tekapo",
+   "maori": "Takapō",
+   "english": "Lake Tekapo",
+   "kind": "town",
+   "x_east_m": 1500,
+   "y_north_m": -1972,
+   "z_m": -260,
+   "source": "NZ Gazetteer; Māori name from OpenStreetMap name:mi",
+   "gazetteer_feat_id": "111212"
+  },
+  {
+   "label": "Ruataniwha / Twizel",
+   "maori": "Ruataniwha",
+   "english": "Twizel",
+   "kind": "town",
+   "x_east_m": -28450,
+   "y_north_m": -31191,
+   "z_m": -638,
+   "source": "NZ Gazetteer; Māori name from OpenStreetMap name:mi",
+   "gazetteer_feat_id": "16491"
+  },
+  {
+   "label": "Fairlie",
+   "maori": null,
+   "english": "Fairlie",
+   "kind": "town",
+   "x_east_m": 29491,
+   "y_north_m": -11820,
+   "z_m": -750,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "105474"
+  },
+  {
+   "label": "Te Kopi-o-Ōpihi / Burkes Pass",
+   "maori": "Te Kopi-o-Ōpihi",
+   "english": "Burkes Pass",
+   "kind": "pass",
+   "x_east_m": 11124,
+   "y_north_m": -11281,
+   "z_m": -269,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "10738"
+  },
+  {
+   "label": "Maukakūkuta / Two Thumb Range",
+   "maori": "Maukakūkuta",
+   "english": "Two Thumb Range",
+   "kind": "range",
+   "x_east_m": 9249,
+   "y_north_m": 58871,
+   "z_m": 1101,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "130102"
+  },
+  {
+   "label": "Te Tari-o-Mauka-Atua / Ben Ohau Range",
+   "maori": "Te Tari-o-Mauka-Atua",
+   "english": "Ben Ohau Range",
+   "kind": "range",
+   "x_east_m": -35415,
+   "y_north_m": 5758,
+   "z_m": 1259,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "101381"
+  },
+  {
+   "label": "Aoraki / Mount Cook",
+   "maori": "Aoraki",
+   "english": "Mount Cook",
+   "kind": "peak",
+   "x_east_m": -27412,
+   "y_north_m": 42514,
+   "z_m": 3211,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "26004"
+  },
+  {
+   "label": "Te Horokōau / Mount Tasman",
+   "maori": "Te Horokōau",
+   "english": "Mount Tasman",
+   "kind": "peak",
+   "x_east_m": -26293,
+   "y_north_m": 45848,
+   "z_m": 2050,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "116757"
+  },
+  {
+   "label": "Mount Sefton",
+   "maori": null,
+   "english": "Mount Sefton",
+   "kind": "peak",
+   "x_east_m": -35125,
+   "y_north_m": 32554,
+   "z_m": 1823,
+   "source": "NZ Gazetteer",
+   "gazetteer_feat_id": "116676"
+  }
+ ]
+}

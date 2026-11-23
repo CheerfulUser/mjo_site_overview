@@ -36,6 +36,9 @@
   .label { position: absolute; z-index: 1; transform: translate(-50%, -100%); font-size: 12px; color: #fff; pointer-events: none;
            text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; }
   .label.bldg { font-size: 11px; color: var(--bldg-label); }
+  .label.geo { font-size: 12px; font-weight: 600; }
+  .label.geo.lake { color: #a5dcff; font-style: italic; }
+  .label.geo.town { color: #ffc9a3; }
   .label.scope { pointer-events: auto; cursor: pointer; font-weight: 600; }
   .label.wind, .label.sky { font-weight: 600; }
   .label.station { font-size: 11px; }
@@ -89,6 +92,7 @@
   <table id="scopes"><thead><tr><th>Telescope</th><th>Alt</th><th>Az</th><th>Status</th></tr></thead><tbody></tbody></table>
   <div class="opts">
     <label><input id="blabels" type="checkbox"> Building labels</label>
+    <label><input id="plabels" type="checkbox"> Place names</label>
     <label><input id="showalerts" type="checkbox"> Alert targets</label>
     <span><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button></span>
   </div>
@@ -155,27 +159,77 @@
 // World axes: x = east (m), y = up (m above summit ground), z = -north (m). Azimuth is east of north.
 // Data files (written by site_map/feeds/*.py): telescope_state.json, weather_state.json, alerts_state.json;
 // history/<UTC date>_<kind>.jsonl for replay, listed in history/index.json. Settings in config.json. Test links: ?time=ISO, ?theme=, ?select=<id>,
-// ?look=moon, ?alerts=1, ?history=<dir>, ?replay=<YYYY-MM-DD>.
+// ?look=moon, ?alerts=1, ?places=1, ?history=<dir>, ?replay=<YYYY-MM-DD>.
 const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ff922b', '#cc5de8', '#22b8cf', '#ffffff'];
 const BEAM_LEN = 120, ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
 // Small arrows at each weather node (weather_stations.json), drawn STATION_ABOVE_ROOF m above its roof (mast heights unknown)
 const STATION_BASE_LEN = 5, STATION_M_PER_KMH = 0.4, STATION_ABOVE_ROOF = 4;
-const SKY_R = 1500, SUN_R = 45, MOON_R = 45, MOON_ARROW_LEN = 200, ALERT_ARROW_LEN = 170;
+const SKY_R = 280000, SUN_R = 8400, MOON_R = 8400, MOON_ARROW_LEN = 200, ALERT_ARROW_LEN = 170;
+// Landscape rings (landscape/landscape.json, build_landscape.py): vertices of a ring under the next ring in are lowered
+// so the finer ring shows, by RING_SINK_SLOPE m per m inside that ring's edge up to RING_SINK (a gentle drop at the edge
+// keeps the join small); skirts hang RING_SKIRT below each ring's edge to hide what is left of the joins
+const RING_SINK = { a: 25, b: 80, c: 500 }, RING_SINK_SLOPE = 0.3, RING_SKIRT = { inner: 30, a: 0, b: 600, c: 0 };
+// Ring A covers only Mt John (keep mask), so ring B lowers by its own distance inside that area (cover file) and ring A
+// needs no skirt: ring B lies under its whole edge.
+// Town lights (landscape/lights.json, build_town_lights.py): one per lit building; on from LIGHTS_FADE_SUN_ALT[0] to
+// [1] deg of solar altitude
+const LIGHT_COLOUR = '#ffb27a', LIGHT_PX = 2.4, LIGHTS_FADE_SUN_ALT = [-1, -7];
+// Distance haze in the sky colour, so the landscape fades into the horizon (m from the camera)
+const FOG_NEAR = 30000, FOG_FAR = 120000;
+// Night sky (sky/stars.json, sky/milkyway.jpg; build_sky.py): fades in from STARS_FADE_SUN_ALT[0] to [1] deg of solar
+// altitude; moonlight above the horizon washes the Milky Way out by up to MOON_WASH x its lit fraction
+const STAR_R = 290000, MW_R = 295000, STAR_LIMIT_MAG = 6.5, STARS_FADE_SUN_ALT = [-4, -16], MOON_WASH = 0.65, MW_BRIGHTNESS = 0.6;
+// Atmospheric extinction (mag per airmass) for the red, green and blue channels: R, V and B at Mt John, from the mean
+// primary coefficients of Collier (1982, PhD thesis, Table 2.1; 1979 Aug - 1980 Sep): k'V = 0.13, k'(B-V) = 0.15,
+// k'(V-R) = 0.04, so kB = 0.28 and kR = 0.09. Airmass X from Kasten & Young (1989), finite at the horizon.
+const EXT_K_RGB = [0.09, 0.13, 0.28];
+// Artificial sky glow (sky/skyglow.png + skyglow.json, site_map/build_skyglow.py: skyglow physics model with NASA Black
+// Marble VIIRS night lights within 250 km as the sources): r = artificial / natural sky luminance per direction, drawn on
+// a dome fixed to the horizon as r times the luminance of the night background (the natural sky), so r = 1 doubles it.
+// The dome reaches below 0 deg (alt_min_deg), where the horizon dips from the summit; terrain in front hides the rest.
+// Extinction is already in the model; it fades in with the stars.
+const GLOW_R = 270000, NIGHT_SKY_HEX = '#04060c';
+function airmass(altDeg) {
+  const h = Math.max(altDeg, -1);
+  return Math.min(40, 1 / Math.max(0.025, Math.sin(h * Math.PI / 180) + 0.50572 * Math.pow(h + 6.07995, -1.6364)));
+}
+function extinctionTint(altDeg) {
+  // Colour of light from altDeg relative to the zenith, scaled so the brightest channel is 1 (reddening only)
+  const t = EXT_K_RGB.map(k => Math.pow(10, -0.4 * k * (airmass(altDeg) - 1)));
+  const m = Math.max(...t);
+  return t.map(c => c / m);
+}
+function withExtinction(material) {
+  // Dims and reddens a sky material by the airmass along each vertex's direction from the summit (world y = up)
+  material.onBeforeCompile = shader => {
+    shader.uniforms.extK = { value: new THREE.Vector3(...EXT_K_RGB) };
+    shader.vertexShader = 'uniform vec3 extK;\nvarying vec3 vExt;\n' + shader.vertexShader.replace('#include <fog_vertex>',
+      `float sAlt = normalize((modelMatrix * vec4(position, 1.0)).xyz).y;
+       float hAlt = max(degrees(asin(clamp(sAlt, -1.0, 1.0))), -1.0);
+       float X = min(40.0, 1.0 / max(0.025, sAlt + 0.50572 * pow(hAlt + 6.07995, -1.6364)));
+       vExt = pow(vec3(10.0), -0.4 * extK * X);
+       #include <fog_vertex>`);
+    shader.fragmentShader = 'varying vec3 vExt;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>',
+      'gl_FragColor.rgb *= vExt;\n#include <tonemapping_fragment>');
+  };
+  return material;
+}
 const CARDINALS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const params = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });  // 1 m to 300 km in one scene
 renderer.setPixelRatio(window.devicePixelRatio);
 $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, 1, 1, 8000);
+const camera = new THREE.PerspectiveCamera(45, 1, 1, 450000);
 // Default view: from the south looking due north over the summit (x = east, z = -north)
 const VIEW_TARGET = new THREE.Vector3(-40, -10, 50);
 camera.position.set(VIEW_TARGET.x, 220, VIEW_TARGET.z + 420);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.target.copy(VIEW_TARGET);
 controls.maxPolarAngle = Math.PI * 0.495;
+controls.maxDistance = 60000;
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 0.75);
 const sun = new THREE.DirectionalLight(0xffffff, 0.75);
 sun.position.set(-300, 400, -200);
@@ -305,7 +359,100 @@ function buildTerrain(h, g) {
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   tex.encoding = THREE.sRGBEncoding;
   renderer.outputEncoding = THREE.sRGBEncoding;
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  mesh.add(skirt(geo, nx, ny, RING_SKIRT.inner, mesh.material));
+  return mesh;
+}
+function skirt(geo, nx, ny, depth, material) {
+  // Vertical strip hanging depth m below the grid's edge (same texture and normals as the edge vertices)
+  const P = geo.attributes.position.array, U = geo.attributes.uv.array, N = geo.attributes.normal.array;
+  const edge = [];
+  for (let i = 0; i < nx; i++) edge.push(i);
+  for (let j = 1; j < ny; j++) edge.push(j * nx + nx - 1);
+  for (let i = nx - 2; i >= 0; i--) edge.push((ny - 1) * nx + i);
+  for (let j = ny - 2; j >= 0; j--) edge.push(j * nx);
+  const pos = [], uv = [], nrm = [], idx = [];
+  edge.forEach((k, e) => {
+    for (const dy of [0, -depth]) { pos.push(P[3 * k], P[3 * k + 1] + dy, P[3 * k + 2]); uv.push(U[2 * k], U[2 * k + 1]); nrm.push(N[3 * k], N[3 * k + 1], N[3 * k + 2]); }
+    if (e > 0) { const a = 2 * (e - 1), b = 2 * e; idx.push(a, a + 1, b, b, a + 1, b + 1, a, b, a + 1, b, b + 1, a + 1); }  // both faces
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setIndex(idx);
+  return new THREE.Mesh(g, material);
+}
+function buildRing(r, h, inner, keep, cover) {
+  // One landscape ring: vertices at cell centres, heights relative to the summit ground with Earth curvature applied
+  const nx = r.nx, ny = r.ny, c = r.cell_m, n = nx * ny;
+  const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    pos[3 * k] = r.x0 + (i + 0.5) * c;
+    pos[3 * k + 1] = h[k];
+    pos[3 * k + 2] = -(r.y1 - (j + 0.5) * c);
+    uv[2 * k] = (i + 0.5) / nx;
+    uv[2 * k + 1] = 1 - (j + 0.5) / ny;
+  }
+  const idx = [];
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, cc = a + nx, d = cc + 1;
+    if (keep && !(keep[a] && keep[b] && keep[cc] && keep[d])) continue;  // ring A: only the mountain
+    idx.push(a, cc, b, b, cc, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  geo.computeVertexNormals();  // from the true surface, before lowering the hidden part
+  for (let k = 0; k < n; k++) {
+    const x = pos[3 * k], y = -pos[3 * k + 2];
+    // m inside the finer ring(s): from the cover file (ring B under the mountain), else the next ring in's rectangle
+    const d = cover ? cover[k] : Math.min(x - inner.x0, inner.x1 - x, y - inner.y0, inner.y1 - y);
+    if (d > 0) pos[3 * k + 1] -= Math.min(RING_SINK[r.name], RING_SINK_SLOPE * d);
+  }
+  const tex = new THREE.TextureLoader().load(r.texture);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.encoding = THREE.sRGBEncoding;
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  if (RING_SKIRT[r.name]) mesh.add(skirt(geo, nx, ny, RING_SKIRT[r.name], mesh.material));
+  return mesh;
+}
+async function addLandscape() {
+  const L = await getJSON('landscape/landscape.json').catch(() => null);
+  if (!L) return;
+  let inner = model.grid;
+  for (const r of L.rings) {
+    const get = async f => f ? await (await fetch(f)).arrayBuffer() : null;
+    const h = new Float32Array(await get(r.heights)), k = await get(r.keep), c = await get(r.cover);
+    scene.add(buildRing(r, h, inner, k && new Uint8Array(k), c && new Float32Array(c)));
+    inner = r;
+  }
+  // Town lights: points at real building positions, on after sunset
+  const T = await getJSON('landscape/lights.json').catch(() => null);
+  if (T) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(T.lights.flatMap(([x, y, z]) => [x, z, -y]), 3));
+    townLights = new THREE.Points(g, new THREE.PointsMaterial({ color: new THREE.Color(LIGHT_COLOUR).convertSRGBToLinear(),
+      size: LIGHT_PX * renderer.getPixelRatio(), sizeAttenuation: false, map: starSprite(), transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+    townLights.visible = false;
+    scene.add(townLights);
+  }
+  // Place names (landscape/place_labels.json, build_place_labels.py), shown with the Place names toggle
+  const P = await getJSON('landscape/place_labels.json').catch(() => null);
+  for (const p of (P ? P.labels : [])) placeLabelEls.push({ el: label(p.label, 'geo ' + p.kind), p });
+}
+let townLights = null;
+const placeLabelEls = [];
+function starSprite() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d'), grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.35, 'rgba(255,255,255,0.8)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 // ---------- buildings (buildings.json from build_3d_model.py) ----------
@@ -682,13 +829,13 @@ function hor(body, t) {
 }
 function addSky() {
   observer = new Astronomy.Observer(model.summit.lat_deg, model.summit.lon_deg, model.summit.ground_m_asl);
-  sunMesh = new THREE.Mesh(new THREE.SphereGeometry(SUN_R, 32, 16), new THREE.MeshBasicMaterial({ color: '#fff3e0' }));
+  sunMesh = new THREE.Mesh(new THREE.SphereGeometry(SUN_R, 32, 16), new THREE.MeshBasicMaterial({ color: '#fff3e0', fog: false }));
   sunMesh.add(new THREE.Mesh(new THREE.SphereGeometry(SUN_R * 1.8, 32, 16),
-    new THREE.MeshBasicMaterial({ color: '#ffd8a8', transparent: true, opacity: 0.25 })));
+    new THREE.MeshBasicMaterial({ color: '#ffd8a8', transparent: true, opacity: 0.25, fog: false })));
   moonMesh = new THREE.Mesh(new THREE.SphereGeometry(MOON_R, 48, 24), new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: sunDir } },
-    vertexShader: 'varying vec3 vN; void main() { vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 sunDir; varying vec3 vN; void main() { float d = smoothstep(-0.03, 0.03, dot(vN, sunDir)); gl_FragColor = vec4(mix(vec3(0.07, 0.075, 0.09), vec3(0.93, 0.92, 0.88), d), 1.0); }'
+    uniforms: { sunDir: { value: sunDir }, tint: { value: new THREE.Vector3(1, 1, 1) } },
+    vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vN; void main() { vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n#include <logdepthbuf_vertex>\n}',
+    fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 sunDir; uniform vec3 tint; varying vec3 vN; void main() {\n#include <logdepthbuf_fragment>\nfloat d = smoothstep(-0.03, 0.03, dot(vN, sunDir)); gl_FragColor = vec4(mix(vec3(0.07, 0.075, 0.09), vec3(0.93, 0.92, 0.88) * tint, d), 1.0); }'
   }));
   scene.add(sunMesh, moonMesh);
   sunLabel = label('Sun', 'sky');
@@ -696,6 +843,121 @@ function addSky() {
   moonArrow = arrow(MOON_ARROW_LEN, 0.9, '#d0d4dc', 0.85);
   scene.add(moonArrow);
   moonArrowLabel = label('Moon', 'sky');
+}
+// ---------- night sky: Milky Way and stars, held in the J2000 frame and turned to the horizon frame each update ----------
+const skyGroup = new THREE.Group();
+skyGroup.matrixAutoUpdate = false;
+let mwMesh = null;
+const starSets = [];
+function eqjVec(raDeg, decDeg, r) {
+  const a = raDeg * Math.PI / 180, d = decDeg * Math.PI / 180;
+  return [r * Math.cos(d) * Math.cos(a), r * Math.cos(d) * Math.sin(a), r * Math.sin(d)];
+}
+function bvColour(bv) {
+  // Approximate star colour from B-V (blue-white to orange)
+  const keys = [[-0.4, [0.62, 0.72, 1]], [0, [0.82, 0.87, 1]], [0.4, [1, 0.98, 0.95]], [0.8, [1, 0.9, 0.75]], [1.2, [1, 0.8, 0.58]], [2, [1, 0.68, 0.45]]];
+  for (let i = 1; i < keys.length; i++) if (bv <= keys[i][0]) {
+    const f = Math.max(0, (bv - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]));
+    return keys[i - 1][1].map((c, k) => c + f * (keys[i][1][k] - c));
+  }
+  return keys[keys.length - 1][1];
+}
+let glowMesh = null;
+async function addSkyglow() {
+  const G = await getJSON('sky/skyglow.json').catch(() => null);
+  if (!G) return;
+  const pos = [], uv = [], idx = [], NA = 180, NE = 93;
+  const altMin = G.alt_min_deg ?? 0, sAz = G.az_step_deg, sAlt = G.alt_step_deg;
+  for (let j = 0; j <= NE; j++) for (let i = 0; i <= NA; i++) {
+    const altDeg = altMin + (90 - altMin) * j / NE, azDeg = 360 * i / NA;
+    const alt = THREE.MathUtils.degToRad(altDeg), az = THREE.MathUtils.degToRad(azDeg);
+    pos.push(GLOW_R * Math.cos(alt) * Math.sin(az), GLOW_R * Math.sin(alt), -GLOW_R * Math.cos(alt) * Math.cos(az));
+    // texel centres: columns at azimuth 0, sAz, ..; rows at altitude altMin .. 90 (image top = zenith)
+    uv.push((azDeg + sAz / 2) / 360, (altDeg - altMin + sAlt / 2) / (90 - altMin + sAlt));
+  }
+  for (let j = 0; j < NE; j++) for (let i = 0; i < NA; i++) {
+    const a = j * (NA + 1) + i, b = a + 1, c = a + NA + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const tex = new THREE.TextureLoader().load('sky/skyglow.png');
+  tex.encoding = THREE.sRGBEncoding;
+  tex.wrapS = THREE.RepeatWrapping;  // azimuth wraps at north
+  // texture = colour x r / r_max (linear); scale by r_max x the night background's linear luminance
+  const bg = new THREE.Color(NIGHT_SKY_HEX).convertSRGBToLinear();
+  const k = G.r_max * (0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b);
+  glowMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(k, k, k), side: THREE.DoubleSide,
+    transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  glowMesh.renderOrder = -3;
+  glowMesh.visible = false;
+  scene.add(glowMesh);
+}
+async function addNightSky() {
+  const S = await getJSON('sky/stars.json').catch(() => null);
+  // Milky Way: equirectangular map in J2000 (RA 0 h at the centre, RA increasing to the left)
+  const pos = [], uv = [], idx = [], NR = 128, ND = 64;
+  for (let j = 0; j <= ND; j++) for (let i = 0; i <= NR; i++) {
+    const ra = 360 * i / NR, dec = -90 + 180 * j / ND;
+    pos.push(...eqjVec(ra, dec, MW_R));
+    uv.push(0.5 - ra / 360, j / ND);
+  }
+  for (let j = 0; j < ND; j++) for (let i = 0; i < NR; i++) {
+    const a = j * (NR + 1) + i, b = a + 1, c = a + NR + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const mwTex = new THREE.TextureLoader().load('sky/milkyway.jpg');
+  mwTex.wrapS = THREE.RepeatWrapping;
+  mwTex.encoding = THREE.sRGBEncoding;
+  mwMesh = new THREE.Mesh(g, withExtinction(new THREE.MeshBasicMaterial({ map: mwTex, side: THREE.DoubleSide, transparent: true,
+    opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  mwMesh.renderOrder = -2;
+  skyGroup.add(mwMesh);
+  // Stars brighter than STAR_LIMIT_MAG, in magnitude bins of one point size each
+  const spriteTex = starSprite();
+  const bins = [[-2, 0, 7], [0, 1, 6], [1, 2, 5], [2, 3, 4], [3, 4, 3.2], [4, 5, 2.6], [5, STAR_LIMIT_MAG, 2]];
+  for (const [m0, m1, px] of bins) {
+    const p = [], col = [];
+    for (const [ra, dec, v, bv] of (S ? S.stars : [])) {
+      if (v < m0 || v >= m1) continue;
+      p.push(...eqjVec(ra, dec, STAR_R));
+      const k = Math.min(1, 0.3 + 0.7 * Math.pow(10, -0.4 * (v - 1)));
+      col.push(...bvColour(bv).map(c => c * k));
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const pts = new THREE.Points(sg, withExtinction(new THREE.PointsMaterial({ size: px * renderer.getPixelRatio(), sizeAttenuation: false,
+      map: spriteTex, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+    pts.renderOrder = -1;
+    starSets.push(pts);
+    skyGroup.add(pts);
+  }
+  scene.add(skyGroup);
+}
+function updateNightSky(t, sh, mh, illum) {
+  if (townLights) {
+    const on = THREE.MathUtils.clamp((sh.altitude - LIGHTS_FADE_SUN_ALT[0]) / (LIGHTS_FADE_SUN_ALT[1] - LIGHTS_FADE_SUN_ALT[0]), 0, 1);
+    townLights.visible = on > 0;
+    townLights.material.opacity = on;
+  }
+  const night = THREE.MathUtils.clamp((sh.altitude - STARS_FADE_SUN_ALT[0]) / (STARS_FADE_SUN_ALT[1] - STARS_FADE_SUN_ALT[0]), 0, 1);
+  skyGroup.visible = night > 0;
+  if (glowMesh) { glowMesh.visible = night > 0; glowMesh.material.opacity = night; }
+  if (!night) return;
+  // J2000 -> horizon (Astronomy Engine: x north, y west, z zenith) -> viewer (x east, y up, z south)
+  const r = Astronomy.Rotation_EQJ_HOR(Astronomy.MakeTime(t), observer).rot;
+  skyGroup.matrix.set(-r[0][1], -r[1][1], -r[2][1], 0, r[0][2], r[1][2], r[2][2], 0, -r[0][0], -r[1][0], -r[2][0], 0, 0, 0, 0, 1);
+  skyGroup.matrixWorldNeedsUpdate = true;
+  const wash = mh.altitude > 0 ? MOON_WASH * illum * Math.min(1, 4 * Math.sin(mh.altitude * Math.PI / 180)) : 0;
+  if (mwMesh) mwMesh.material.opacity = MW_BRIGHTNESS * night * (1 - wash);
+  for (const p of starSets) p.material.opacity = night * (1 - 0.3 * wash);
 }
 // Terrain lighting follows the sky: full daylight with the Sun above 6 deg, fading through
 // twilight to a cool night floor (kept readable), plus moonlight from the Moon's direction scaled by its lit fraction.
@@ -726,9 +988,16 @@ function updateSky() {
   moonArrow.quaternion.setFromUnitVectors(UP, mv);
   sunMesh.visible = sh.altitude > -1;
   moonMesh.visible = moonArrow.visible = mh.altitude > -1;
+  // Airmass reddening of the Sun and Moon near the horizon
+  const st = extinctionTint(sh.altitude), mt = extinctionTint(mh.altitude);
+  sunMesh.material.color.setRGB(...[1, 0.953, 0.878].map((c, i) => c * st[i])).convertSRGBToLinear();
+  sunMesh.children[0].material.color.setRGB(...[1, 0.847, 0.659].map((c, i) => c * st[i])).convertSRGBToLinear();
+  moonMesh.material.uniforms.tint.value.set(...mt);
   scene.background = skyColour(sh.altitude);
+  if (scene.fog) scene.fog.color.copy(scene.background);
   const illum = Astronomy.Illumination(Astronomy.Body.Moon, t).phase_fraction;
   dimTerrain(sh, mh, illum, mv);
+  updateNightSky(t, sh, mh, illum);
   const fmt = h => h.altitude > -1 ? `alt ${h.altitude.toFixed(1)}°, az ${h.azimuth.toFixed(1)}°` : `below horizon (alt ${h.altitude.toFixed(1)}°)`;
   $('sunpos').textContent = fmt(sh);
   $('moonpos').textContent = fmt(mh);
@@ -883,7 +1152,10 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (hit) showDetail(hit.object.userData.id);
 });
 function placeLabels() {
-  const showB = $('blabels').checked;
+  const showB = $('blabels').checked, showP = $('plabels').checked;
+  for (const { el, p } of placeLabelEls) {
+    if (showP) place(el, p.x_east_m, p.z_m, -p.y_north_m); else el.style.display = 'none';
+  }
   for (const l of labels) {
     const o = l.obj;
     if (l.kind === 'bldg' && !showB) { l.el.style.display = 'none'; continue; }
@@ -916,13 +1188,18 @@ function animate(t) {
   const buf = await (await fetch('terrain_heights.bin')).arrayBuffer();
   terrain = buildTerrain(new Float32Array(buf), model.grid);
   scene.add(terrain);
+  scene.fog = new THREE.Fog(0x9cc3e6, FOG_NEAR, FOG_FAR);
+  await addLandscape();
   const styles = await getJSON('building_styles.json').catch(() => null);
   scene.add(addBuildings((await getJSON('buildings.json')).buildings, model.grid, terrain.material.map, styles));
   addScopes();
   addWind((await getJSON('weather_stations.json').catch(() => null))?.stations);
   addSky();
+  await addNightSky();
+  await addSkyglow();
   applyTheme();
   $('showalerts').checked = !!cfg.alerts_default_on;
+  if (params.get('places')) $('plabels').checked = true;
   if (params.get('theme')) { theme = params.get('theme'); applyTheme(); }
   if (params.get('alerts') === '1') $('showalerts').checked = true;
   if (params.get('replay')) await setMode('replay', params.get('replay'));

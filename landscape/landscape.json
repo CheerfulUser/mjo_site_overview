@@ -1,0 +1,45 @@
+{
+ "note": "Landscape rings around the summit model (build_landscape.py). x/y in m east/north of the summit; heights m relative to the summit ground, lowered by Earth curvature d^2/(2R); rows north to south; vertices at cell centres. Ring A = Mt John (keep: 1 = draw) from the local LiDAR window; B and C from the LINZ 8 m national elevation model and 10 m satellite mosaic (histogram-matched to the aerial photos); cover = m inside the next ring in.",
+ "earth_radius_m": 6371000.0,
+ "mountain_base_m": 780.0,
+ "rings": [
+  {
+   "name": "a",
+   "x0": -1412.5,
+   "x1": 1387.5,
+   "y0": -1280.5,
+   "y1": 2513.5,
+   "cell_m": 7.0,
+   "nx": 400,
+   "ny": 542,
+   "heights": "landscape/ring_a_heights.bin",
+   "texture": "landscape/ring_a_texture.jpg",
+   "keep": "landscape/ring_a_keep.bin"
+  },
+  {
+   "name": "b",
+   "x0": -12000.0,
+   "x1": 12000.0,
+   "y0": -12000.0,
+   "y1": 12000.0,
+   "cell_m": 48.0,
+   "nx": 500,
+   "ny": 500,
+   "heights": "landscape/ring_b_heights.bin",
+   "texture": "landscape/ring_b_texture.jpg",
+   "cover": "landscape/ring_b_cover.bin"
+  },
+  {
+   "name": "c",
+   "x0": -96000.0,
+   "x1": 96000.0,
+   "y0": -96000.0,
+   "y1": 96000.0,
+   "cell_m": 384.0,
+   "nx": 500,
+   "ny": 500,
+   "heights": "landscape/ring_c_heights.bin",
+   "texture": "landscape/ring_c_texture.jpg"
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "note": "Artificial sky glow over Mt John in 2025 (NASA Black Marble VIIRS night lights within 250 km, LED spectra; build_skyglow.py). Texture: sRGB-encoded linear r x colour / r_max, r = artificial / natural luminance; columns azimuth 0..360 deg east of north, rows altitude 90 (top) .. -3 deg (below 0 deg: lines of sight down to the horizon dip; terrain in front hides the rest), 0.5 deg cells.",
+ "r_max": 25.285934038508437,
+ "az_step_deg": 0.5,
+ "alt_step_deg": 0.5,
+ "alt_min_deg": -3.0,
+ "zenith_r": 0.03269846397046735,
+ "zenith_sqm": 21.94369305165756
+}
