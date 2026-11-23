@@ -82,9 +82,29 @@
   #compass { right: 14px; bottom: 14px; border-radius: 50%; width: 56px; height: 56px; padding: 0;
              display: grid; place-items: center; font-weight: 700; }
   #compass span { display: block; transform-origin: center; }
+  /* Loading screen: the logo's emblem (logo/emblem_loading.svg, site_map/build_logo.py), its sky - Crux, the Pointers,
+     Canopus, Achernar, the Magellanic Clouds - turning clockwise about the south celestial pole behind fixed mountains */
+  #loading { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; gap: 22px; padding: 16px; color: #e6edf3; text-align: center;
+             background: radial-gradient(ellipse at 50% 115%, #1c2b4d 0%, #0b1224 45%, #03050b 100%);
+             transition: opacity 0.9s ease; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading .emblem { width: min(240px, 60vw); aspect-ratio: 1; display: block; }
+  #loading h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: 0.3px; }
+  #loading .bar { width: min(260px, 70vw); height: 4px; border-radius: 2px; background: rgba(230, 237, 243, 0.15); overflow: hidden; }
+  #loading .bar span { display: block; height: 100%; width: 0; background: #58a6ff; transition: width 0.3s ease; }
+  #loading .msg { font-size: 13px; color: #8b949e; min-height: 1.3em; max-width: 420px; }
+  #loading .msg.err { color: #ff6b6b; }
+  @media (prefers-reduced-motion: reduce) { #loading, #loading .bar span { transition: none; } }
 </style>
 </head>
 <body>
+<div id="loading" role="status" aria-live="polite">
+  <img class="emblem" src="logo/emblem_loading.svg" alt="" aria-hidden="true">
+  <h2>Ōtehīwai Mt John Observatory</h2>
+  <div class="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><span id="loadbar"></span></div>
+  <div class="msg" id="loadmsg">Loading…</div>
+</div>
 <div id="view"></div>
 <div id="panel" class="card">
   <h1><span>Ōtehīwai Mt John Observatory</span><button id="theme" class="btn" title="Colour theme">Auto</button></h1>
@@ -1180,21 +1200,61 @@ function animate(t) {
   placeLabels();
 }
 
+// ---------- loading screen ----------
+// Progress = start-up steps done plus the fraction of textures loaded (three.js's default loading manager); the screen
+// fades once every step and texture is in and a frame has been drawn (after LOAD_TIMEOUT_MS at the latest for textures).
+const LOAD_STEPS = ['the site model', 'the landscape', 'buildings and telescopes', 'the night sky', 'live conditions'];
+const LOAD_TIMEOUT_MS = 30000;
+const loader = (() => {
+  let done = 0, texLoaded = 0, texTotal = 0, texWait = null;
+  const mgr = THREE.DefaultLoadingManager;
+  const draw = () => {
+    const f = (done + (texTotal ? texLoaded / texTotal : 0)) / (LOAD_STEPS.length + 1);
+    $('loadbar').style.width = (100 * f).toFixed(1) + '%';
+    $('loadbar').parentElement.setAttribute('aria-valuenow', Math.round(100 * f));
+  };
+  mgr.onProgress = (url, loaded, total) => { texLoaded = loaded; texTotal = total; draw(); };
+  mgr.onLoad = () => { if (texWait) { texWait(); texWait = null; } };
+  return {
+    step(i) { done = i; $('loadmsg').textContent = `Loading ${LOAD_STEPS[i]}…`; draw(); },
+    async finish() {
+      done = LOAD_STEPS.length;
+      $('loadmsg').textContent = 'Loading textures…';
+      draw();
+      if (texLoaded < texTotal) await Promise.race([new Promise(r => { texWait = r; }), new Promise(r => setTimeout(r, LOAD_TIMEOUT_MS))]);
+      texLoaded = texTotal = 1;
+      draw();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));  // one frame drawn
+      $('loading').classList.add('done');
+      setTimeout(() => $('loading').remove(), 1000);
+    },
+    fail(err) {
+      const m = $('loadmsg');
+      m.classList.add('err');
+      m.textContent = `The viewer could not load (${err && err.message ? err.message : err}). Please try reloading the page.`;
+    },
+  };
+})();
+
 // ---------- start ----------
 (async () => {
   applyTheme();
+  loader.step(0);
   cfg = await getJSON('config.json');
   model = await getJSON('model.json');
   const buf = await (await fetch('terrain_heights.bin')).arrayBuffer();
   terrain = buildTerrain(new Float32Array(buf), model.grid);
   scene.add(terrain);
   scene.fog = new THREE.Fog(0x9cc3e6, FOG_NEAR, FOG_FAR);
+  loader.step(1);
   await addLandscape();
+  loader.step(2);
   const styles = await getJSON('building_styles.json').catch(() => null);
   scene.add(addBuildings((await getJSON('buildings.json')).buildings, model.grid, terrain.material.map, styles));
   addScopes();
   addWind((await getJSON('weather_stations.json').catch(() => null))?.stations);
   addSky();
+  loader.step(3);
   await addNightSky();
   await addSkyglow();
   applyTheme();
@@ -1202,6 +1262,7 @@ function animate(t) {
   if (params.get('places')) $('plabels').checked = true;
   if (params.get('theme')) { theme = params.get('theme'); applyTheme(); }
   if (params.get('alerts') === '1') $('showalerts').checked = true;
+  loader.step(4);
   if (params.get('replay')) await setMode('replay', params.get('replay'));
   else await pollLive();
   setInterval(pollLive, cfg.poll_seconds * 1000);
@@ -1221,8 +1282,9 @@ function animate(t) {
     camera.updateProjectionMatrix();
   }
   requestAnimationFrame(animate);
+  await loader.finish();
   window.viewerReady = true;
-})();
+})().catch(err => { console.error(err); loader.fail(err); });
 </script>
 </body>
 </html>

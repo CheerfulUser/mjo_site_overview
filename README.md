@@ -18,6 +18,7 @@ A 3D view of the Mt John summit with the current weather, Sun and Moon, and the 
 | `landscape/place_labels.json` | Place names, Māori name first (Place names toggle) | `site_map/build_place_labels.py` |
 | `sky/stars.json`, `sky/milkyway.jpg` | Bright stars and the Milky Way for the night sky | `site_map/build_sky.py` |
 | `sky/skyglow.png`, `sky/skyglow.json` | Artificial sky glow over Mt John from the region's lights (NASA Black Marble VIIRS night lights within 250 km, physics model), drawn at night | `site_map/build_skyglow.py` |
+| `logo/emblem_loading.svg` | Loading-screen emblem: Mt John's real silhouette with its four domes, and the southern sky (Crux, the Pointers, Canopus, Achernar, the Magellanic Clouds) turning about the south celestial pole | `site_map/build_logo.py` |
 | `history_mock/` | Replay history, one JSON-lines file per UTC day and kind, listed in `index.json` | `site_map/feeds/make_mock_history.py` |
 
 All links between files are relative.
