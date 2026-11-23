@@ -16,7 +16,9 @@
   :root[data-theme="dark"] { --bg: #0d1117; --panel: rgba(22, 27, 34, 0.92); --fg: #e6edf3; --muted: #8b949e;
           --accent: #58a6ff; --line: rgba(230, 237, 243, 0.15); --hover: rgba(88, 166, 255, 0.15); --wind: #3bc9db;
           --bldg-label: #ffd7a8; --bad: #ff6b6b; --warn: #ff922b; --panel-solid: #161b22; color-scheme: dark; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
+  body { position: fixed; inset: 0; }  /* iOS Safari scrolls a body wider than the screen despite overflow: hidden */
+  #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }  /* labels never widen the page */
   #view { position: absolute; inset: 0; }
   .card { position: absolute; z-index: 50; background: var(--panel); color: var(--fg); padding: 10px 12px; border-radius: 6px;
           font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border: 1px solid var(--line); }
@@ -130,6 +132,7 @@
   <div class="msg" id="loadmsg">Loading…</div>
 </div>
 <div id="view"></div>
+<div id="labels"></div>
 <div id="panel" class="card">
   <h1><span><span class="chev">Ōtehīwai Mt John Observatory</span><span class="summary" id="psummary"></span></span><button id="theme" class="btn" title="Colour theme">Auto</button></h1>
   <div>Current weather and telescope conditions. Click on a telescope to see its condition and observing queue.</div>
@@ -321,12 +324,12 @@ function label(text, cls) {
   const el = document.createElement('div');
   el.className = 'label ' + (cls || '');
   el.textContent = text;
-  document.body.appendChild(el);
+  $('labels').appendChild(el);
   return el;
 }
 function place(el, x, y, z) {
   tmp.set(x, y, z).project(camera);
-  const vis = tmp.z < 1;
+  const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.2 && Math.abs(tmp.y) < 1.2;  // in front of the camera and (nearly) on screen
   el.style.display = vis ? 'block' : 'none';
   if (vis) {
     el.style.left = ((tmp.x + 1) / 2 * window.innerWidth) + 'px';
