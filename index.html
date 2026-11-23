@@ -96,6 +96,30 @@
   #loading .msg { font-size: 13px; color: #8b949e; min-height: 1.3em; max-width: 420px; }
   #loading .msg.err { color: #ff6b6b; }
   @media (prefers-reduced-motion: reduce) { #loading, #loading .bar span { transition: none; } }
+  /* Phones and small windows (body.compact, from COMPACT_QUERY): full-width cards, each collapsed to one line until
+     tapped (telescopes: title + summary; bottom: the wind); telescope details as a bottom sheet; the 3D view keeps
+     most of the screen */
+  #panel h1 .summary { display: none; }
+  body.compact .card { font-size: 12px; padding: 8px 10px; }
+  body.compact #panel { left: 8px; right: 8px; top: 8px; width: auto; max-height: 55vh; }
+  body.compact #panel h1 { font-size: 14px; cursor: pointer; align-items: flex-start; }
+  body.compact #panel h1 .summary { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  body.compact #panel.collapsed > :not(h1) { display: none; }
+  body.compact #panel.collapsed h1 { margin: 0; }
+  body.compact .chev::after { content: ' ▾'; color: var(--muted); font-weight: 400; }
+  body.compact .collapsed .chev::after { content: ' ▸'; }
+  .chev.more { display: none; }
+  body.compact .chev.more { display: inline; margin-left: auto; align-self: flex-start; }
+  body.compact #leftstack { left: 8px; right: 68px; bottom: 8px; width: auto; max-height: 50vh; overflow-y: auto; gap: 6px; }
+  body.compact #leftstack.collapsed #sky, body.compact #leftstack.collapsed #wind > :not(.top),
+  body.compact #leftstack.collapsed #wextra { display: none; }
+  body.compact #wind .top { cursor: pointer; gap: 10px; }
+  body.compact #wind svg { width: 52px; height: 52px; }
+  body.compact #wind .big { font-size: 17px; }
+  body.compact #detail { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 60vh; }
+  body.compact #replaybar { left: 8px; right: 8px; bottom: 8px; width: auto; min-width: 0; transform: none; flex-wrap: wrap; }
+  body.compact.replaying #leftstack { bottom: 70px; }
+  body.compact #compass { right: 8px; bottom: 8px; width: 48px; height: 48px; }
 </style>
 </head>
 <body>
@@ -107,7 +131,7 @@
 </div>
 <div id="view"></div>
 <div id="panel" class="card">
-  <h1><span>Ōtehīwai Mt John Observatory</span><button id="theme" class="btn" title="Colour theme">Auto</button></h1>
+  <h1><span><span class="chev">Ōtehīwai Mt John Observatory</span><span class="summary" id="psummary"></span></span><button id="theme" class="btn" title="Colour theme">Auto</button></h1>
   <div>Current weather and telescope conditions. Click on a telescope to see its condition and observing queue.</div>
   <table id="scopes"><thead><tr><th>Telescope</th><th>Alt</th><th>Az</th><th>Status</th></tr></thead><tbody></tbody></table>
   <div class="opts">
@@ -157,6 +181,7 @@
       <div id="wdir">From –</div>
       <div id="wextra" class="status"></div>
     </div>
+    <span class="chev more" aria-hidden="true"></span>
   </div>
   <h3>Closure limits</h3>
   <table class="limits"><tbody id="limits"></tbody></table>
@@ -239,7 +264,8 @@ const params = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });  // 1 m to 300 km in one scene
-renderer.setPixelRatio(window.devicePixelRatio);
+// phones: at most 1.5 device pixels per CSS pixel (fill rate and memory on mobile GPUs); elsewhere at most 2
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
 $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 1, 450000);
@@ -679,6 +705,7 @@ function applyTelescopes(st) {
     o.row.className = cc ? 'cond-' + cc : '';
     o.el.className = 'label scope' + (cc ? ' ' + cc : '');
   }
+  updatePanelSummary();
   if (selected) showDetail(selected);
   const ref = now();
   let txt = 'Telescopes: ';
@@ -1133,6 +1160,7 @@ async function setMode(m, dateStr) {
   $('m-live').classList.toggle('on', m === 'live');
   $('m-replay').classList.toggle('on', m === 'replay');
   $('replaybar').style.display = m === 'replay' ? 'flex' : 'none';
+  document.body.classList.toggle('replaying', m === 'replay');
   if (m === 'replay') {
     const d = dateStr || await latestNight() || new Date(Date.now() - 12 * 36e5).toLocaleDateString('en-CA', { timeZone: cfg.timezone });
     $('rdate').value = d;
@@ -1198,6 +1226,34 @@ function animate(t) {
   controls.update();
   renderer.render(scene, camera);
   placeLabels();
+}
+
+// ---------- compact layout (phones, small windows) ----------
+const COMPACT_QUERY = '(max-width: 700px), (max-height: 500px)';
+const compactMq = matchMedia(COMPACT_QUERY);
+function applyCompact() {
+  const on = compactMq.matches;
+  document.body.classList.toggle('compact', on);
+  if (on && !document.body.dataset.compactSeen) {  // start collapsed the first time the layout is compact
+    $('panel').classList.add('collapsed');
+    $('leftstack').classList.add('collapsed');
+    document.body.dataset.compactSeen = '1';
+  }
+}
+compactMq.addEventListener('change', applyCompact);
+applyCompact();
+document.querySelector('#panel h1').addEventListener('click', e => {
+  if (document.body.classList.contains('compact') && e.target.id !== 'theme') $('panel').classList.toggle('collapsed');
+});
+document.querySelector('#wind .top').addEventListener('click', () => {
+  if (document.body.classList.contains('compact')) $('leftstack').classList.toggle('collapsed');
+});
+function updatePanelSummary() {
+  const rows = [...document.querySelectorAll('#scopes tbody tr')];
+  const n = k => rows.filter(r => r.classList.contains('cond-' + k)).length;
+  const f = n('fault'), w = n('weather');
+  $('psummary').textContent = `${rows.length} telescopes` + (f ? ` · ${f} fault${f > 1 ? 's' : ''}` : '') +
+    (w ? ` · ${w} closed for weather` : '') + (f || w ? '' : ' · all nominal');
 }
 
 // ---------- loading screen ----------
