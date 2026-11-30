@@ -1,0 +1,24 @@
+{
+ "utc": "2026-11-27T15:11:10Z",
+ "height_above_site_m": 1400.0,
+ "half_width_m": 5224.871130596429,
+ "image": "clouds/cloud_layer.png",
+ "layers": 7,
+ "thickness_m": 300.0,
+ "toward_deg": 74.0,
+ "speed_ms": 2.6,
+ "cloud_fraction": 0.6398965248767257,
+ "height_source": "cloud motion from the all-sky camera matched to GFS winds (Open-Meteo)",
+ "x_east_m": 0.0,
+ "y_north_m": 0.0,
+ "satellite": {
+  "n_pixels": 22,
+  "cloud_fraction": 0.4090909090909091,
+  "top_m_asl": 2061.593017578125,
+  "top_16": 1745.888193359375,
+  "top_84": 2132.524814453125,
+  "optical_depth": 1.638751745223999,
+  "height_error_m": 961.030517578125
+ },
+ "ground_m_asl": 1030.5360107421875
+}

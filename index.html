@@ -84,6 +84,8 @@
   #compass { right: 14px; bottom: 14px; border-radius: 50%; width: 56px; height: 56px; padding: 0;
              display: grid; place-items: center; font-weight: 700; }
   #compass span { display: block; transform-origin: center; }
+  #compass { cursor: pointer; pointer-events: auto; }
+  #compass:hover { outline: 2px solid #4dabf7; }
   /* Loading screen: the logo's emblem (logo/emblem_loading.svg, site_map/build_logo.py), its sky - Crux, the Pointers,
      Canopus, Achernar, the Magellanic Clouds - turning clockwise about the south celestial pole behind fixed mountains */
   #loading { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center;
@@ -139,8 +141,10 @@
   <table id="scopes"><thead><tr><th>Telescope</th><th>Alt</th><th>Az</th><th>Status</th></tr></thead><tbody></tbody></table>
   <div class="opts">
     <label><input id="blabels" type="checkbox"> Building labels</label>
+    <label><input id="surfmap" type="checkbox"> Surface map</label>
     <label><input id="plabels" type="checkbox"> Place names</label>
     <label><input id="showalerts" type="checkbox"> Alert targets</label>
+    <label><input id="showclouds" type="checkbox" checked> Clouds</label>
     <span><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button></span>
   </div>
   <div id="alerts" style="display:none"><table><thead><tr><th>Alert</th><th>Alt</th><th>Reachable by</th></tr></thead><tbody id="alertrows"></tbody></table>
@@ -199,7 +203,7 @@
   <input id="rslider" type="range" min="0" max="1000" value="0">
   <span id="rtime" style="white-space:nowrap"></span>
 </div>
-<div id="compass" class="card"><span id="needle">N</span></div>
+<div id="compass" class="card" title="Reset the view to the summit"><span id="needle">N</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
@@ -209,10 +213,15 @@
 // history/<UTC date>_<kind>.jsonl for replay, listed in history/index.json. Settings in config.json. Test links: ?time=ISO, ?theme=, ?select=<id>,
 // ?look=moon, ?alerts=1, ?places=1, ?history=<dir>, ?replay=<YYYY-MM-DD>.
 const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ff922b', '#cc5de8', '#22b8cf', '#ffffff'];
-const BEAM_LEN = 120, ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
+const BEAM_LEN = 3000, BEAM_END_R = 6;  // m: long enough to pass through the cloud layer (~1.5 km up), widening so it stays visible far out
+const ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
 // Small arrows at each weather node (weather_stations.json), drawn STATION_ABOVE_ROOF m above its roof (mast heights unknown)
 const STATION_BASE_LEN = 5, STATION_M_PER_KMH = 0.4, STATION_ABOVE_ROOF = 4;
-const SKY_R = 280000, SUN_R = 8400, MOON_R = 8400, MOON_ARROW_LEN = 200, ALERT_ARROW_LEN = 170;
+const MOON_MAP_GAIN = 1.7;  // the lunar map is dark (albedo), so it is scaled up; the shader also keeps only 30 % of the map's colour and half of the horizon reddening
+// Sun and Moon are drawn at their true angular size for the moment: unit spheres scaled to SKY_R x (body radius / topocentric distance)
+const SUN_RADIUS_KM = 695700, MOON_RADIUS_KM = 1737.4;
+let sunR = 1, moonR = 1;
+const SKY_R = 280000, MOON_ARROW_LEN = 200, ALERT_ARROW_LEN = 170;
 // Landscape rings (landscape/landscape.json, build_landscape.py): vertices of a ring under the next ring in are lowered
 // so the finer ring shows, by RING_SINK_SLOPE m per m inside that ring's edge up to RING_SINK (a gentle drop at the edge
 // keeps the join small); skirts hang RING_SKIRT below each ring's edge to hide what is left of the joins
@@ -276,6 +285,14 @@ const camera = new THREE.PerspectiveCamera(45, 1, 1, 450000);
 const VIEW_TARGET = new THREE.Vector3(-40, -10, 50);
 camera.position.set(VIEW_TARGET.x, 220, VIEW_TARGET.z + 420);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
+const VIEW_HOME = camera.position.clone();
+function resetView() {
+  // back to the default view of the summit: target at the summit, camera south of it looking north
+  controls.target.copy(VIEW_TARGET);
+  camera.position.copy(VIEW_HOME);
+  camera.fov = 45; camera.updateProjectionMatrix();
+  controls.update();
+}
 controls.target.copy(VIEW_TARGET);
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.maxDistance = 60000;
@@ -379,6 +396,7 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
+$('compass').addEventListener('click', resetView);  // the compass doubles as the 'reset view' button
 resize();
 
 // ---------- terrain ----------
@@ -404,11 +422,14 @@ function buildTerrain(h, g) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  const tex = new THREE.TextureLoader().load('terrain_texture.jpg');
+  // summit photo: 0.15 m (terrain_texture_hi.jpg, 4400 x 5000) where the GPU takes 8192 px textures and the pointer is fine
+  // (desktop), else 0.5 m (terrain_texture.jpg)
+  const hi = renderer.capabilities.maxTextureSize >= 8192 && !matchMedia('(pointer: coarse)').matches && params.get('texture') !== 'low';
+  const tex = new THREE.TextureLoader().load(hi ? 'terrain_texture_hi.jpg' : 'terrain_texture.jpg');
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   tex.encoding = THREE.sRGBEncoding;
   renderer.outputEncoding = THREE.sRGBEncoding;
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  const mesh = new THREE.Mesh(geo, scotopicPatch(new THREE.MeshLambertMaterial({ map: tex })));
   mesh.add(skirt(geo, nx, ny, RING_SKIRT.inner, mesh.material));
   return mesh;
 }
@@ -464,7 +485,7 @@ function buildRing(r, h, inner, keep, cover) {
   const tex = new THREE.TextureLoader().load(r.texture);
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   tex.encoding = THREE.sRGBEncoding;
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  const mesh = new THREE.Mesh(geo, scotopicPatch(new THREE.MeshLambertMaterial({ map: tex })));
   if (RING_SKIRT[r.name]) mesh.add(skirt(geo, nx, ny, RING_SKIRT[r.name], mesh.material));
   return mesh;
 }
@@ -641,6 +662,14 @@ function condText(p) {
   const cc = condClass(p), rs = cc === 'weather' ? closureReasons(p) : [];
   return COND_TEXT[cc] + (rs.length ? ': ' + rs.join(', ') : '');
 }
+function cloudClosure(p) {
+  // The all-sky camera's cloud fraction closes a telescope that is not already closed or in fault: status 'closed (cloud)'.
+  // Without a telescope feed the closure is still shown.
+  if (!clouded) return p;
+  if (!p) return { condition: 'weather', status: 'closed', closure_reason: ['cloud'], shutter: 'closed' };
+  if (condClass(p) === 'fault' || /closed/i.test(p.status || '')) return p;
+  return { ...p, condition: 'weather', status: 'closed', closure_reason: [...new Set([...closureReasons(p), 'cloud'])], shutter: 'closed', current_target: null };
+}
 function addScopes() {
   const tbody = document.querySelector('#scopes tbody');
   model.telescopes.forEach((s, i) => {
@@ -649,7 +678,7 @@ function addScopes() {
     const origin = new THREE.Vector3(s.x_east_m, s.dome_centre_m ?? s.dome_top_m - 1.5, -s.y_north_m);
     const marker = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 12), new THREE.MeshBasicMaterial({ color: col }));
     marker.position.set(s.x_east_m, s.dome_top_m - 1.5, -s.y_north_m);
-    const beamGeo = new THREE.CylinderGeometry(0.6, 0.6, BEAM_LEN, 8, 1, true);
+    const beamGeo = new THREE.CylinderGeometry(BEAM_END_R, 0.6, BEAM_LEN, 8, 1, true);
     beamGeo.translate(0, BEAM_LEN / 2, 0);
     const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }));
     beam.position.copy(origin);
@@ -674,7 +703,7 @@ function addScopes() {
 function applyTelescopes(st) {
   lastTel = st;
   for (const [id, o] of Object.entries(scopeObjs)) {
-    const p = (st && st.telescopes && st.telescopes[id]) || null;
+    const p = cloudClosure((st && st.telescopes && st.telescopes[id]) || null);
     const c = o.row.children;
     if (!p) { o.beam.visible = false; if (o.slit) o.slit.visible = false; o.row.className = ''; c[1].textContent = c[2].textContent = c[3].textContent = '–'; o.derived = {}; continue; }
     const cc = condClass(p), rs = cc === 'weather' ? closureReasons(p) : [];
@@ -723,7 +752,7 @@ function applyTelescopes(st) {
 }
 function showDetail(id) {
   selected = id;
-  const o = scopeObjs[id], p = (lastTel && lastTel.telescopes && lastTel.telescopes[id]) || {}, d = o.derived || {};
+  const o = scopeObjs[id], p = cloudClosure((lastTel && lastTel.telescopes && lastTel.telescopes[id]) || null) || {}, d = o.derived || {};
   $('dname').textContent = o.s.name;
   const cc = condClass(p);
   const rows = [
@@ -745,7 +774,7 @@ function showDetail(id) {
   const done = p.completed || [];
   $('ddone').innerHTML = done.length
     ? done.map(e => `<tr><td>${esc(e.start_utc)}–${esc(e.end_utc)}</td><td>${esc(e.target)}</td><td>${esc(e.filter)}</td>` +
-        `<td class="${/interrupted/.test(e.result || '') ? 'warn' : ''}">${esc(e.result)}</td></tr>`).join('')
+        `<td class="${/interrupted|not started/.test(e.result || '') ? 'warn' : ''}">${esc(e.result)}</td></tr>`).join('')
     : '<tr><td colspan="4">None yet tonight</td></tr>';
   $('detail').style.display = 'flex';
   Object.values(scopeObjs).forEach(x => x.marker.scale.setScalar(x.s.id === id ? 1.8 : 1));
@@ -879,13 +908,16 @@ function hor(body, t) {
 }
 function addSky() {
   observer = new Astronomy.Observer(model.summit.lat_deg, model.summit.lon_deg, model.summit.ground_m_asl);
-  sunMesh = new THREE.Mesh(new THREE.SphereGeometry(SUN_R, 32, 16), new THREE.MeshBasicMaterial({ color: '#fff3e0', fog: false }));
-  sunMesh.add(new THREE.Mesh(new THREE.SphereGeometry(SUN_R * 1.8, 32, 16),
+  sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: '#fff3e0', fog: false }));
+  sunMesh.add(new THREE.Mesh(new THREE.SphereGeometry(1.8, 32, 16),
     new THREE.MeshBasicMaterial({ color: '#ffd8a8', transparent: true, opacity: 0.25, fog: false })));
-  moonMesh = new THREE.Mesh(new THREE.SphereGeometry(MOON_R, 48, 24), new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: sunDir }, tint: { value: new THREE.Vector3(1, 1, 1) } },
-    vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vN; void main() { vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n#include <logdepthbuf_vertex>\n}',
-    fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 sunDir; uniform vec3 tint; varying vec3 vN; void main() {\n#include <logdepthbuf_fragment>\nfloat d = smoothstep(-0.03, 0.03, dot(vN, sunDir)); gl_FragColor = vec4(mix(vec3(0.07, 0.075, 0.09), vec3(0.93, 0.92, 0.88) * tint, d), 1.0); }'
+  // Moon: real surface map (NASA SVS CGI Moon Kit, LROC colour, centred on 0 deg longitude; sky/moon.jpg), lit by the true Sun direction.
+  // SphereGeometry puts the map centre on the mesh's +x axis and north on +y; updateSky turns +x to the site and +y to the lunar north pole.
+  const moonTex = new THREE.TextureLoader().load('sky/moon.jpg');
+  moonMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.ShaderMaterial({
+    uniforms: { sunDir: { value: sunDir }, tint: { value: new THREE.Vector3(1, 1, 1) }, map: { value: moonTex }, gain: { value: MOON_MAP_GAIN } },
+    vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vN; varying vec2 vUv; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n#include <logdepthbuf_vertex>\n}',
+    fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 sunDir; uniform vec3 tint; uniform sampler2D map; uniform float gain; varying vec3 vN; varying vec2 vUv; void main() {\n#include <logdepthbuf_fragment>\nfloat d = smoothstep(-0.03, 0.03, dot(vN, sunDir)); vec3 a = texture2D(map, vUv).rgb; a = mix(vec3(dot(a, vec3(0.299, 0.587, 0.114))), a, 0.3); vec3 t = mix(vec3(1.0), tint, 0.5); gl_FragColor = vec4(mix(a * 0.12 + vec3(0.02, 0.022, 0.03), min(a * gain, vec3(1.0)) * t, d), 1.0); }'
   }));
   scene.add(sunMesh, moonMesh);
   sunLabel = label('Sun', 'sky');
@@ -1012,10 +1044,47 @@ function updateNightSky(t, sh, mh, illum) {
 // Terrain lighting follows the sky: full daylight with the Sun above 6 deg, fading through
 // twilight to a cool night floor (kept readable), plus moonlight from the Moon's direction scaled by its lit fraction.
 const NIGHT_FLOOR = 0.22, MOON_GAIN = 0.35;
+// Night vision: under moonlight the eye sees with rods, which lose colour; materials patched with scotopicPatch mix their
+// colour toward its luminance by the shared uniform (0 by day, up to SCOTOPIC_MAX at night)
+const SCOTOPIC_MAX = 0.8, scotopic = { value: 0 };
+function scotopicPatch(material) {
+  material.onBeforeCompile = sh => {
+    sh.uniforms.scotopic = scotopic;
+    sh.fragmentShader = 'uniform float scotopic;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+      '#include <dithering_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), scotopic);');
+  };
+  return material;
+}
+// Trees and tall shrubs: crowns from the LINZ 2026 near-infrared surface classes and the LiDAR canopy height (trees.json,
+// vegetation.py); conifers (tall and narrow) as cones on a short trunk, the rest as rounded crowns; colour from the photo
+const CONIFER_MIN_H = 6, CONIFER_MIN_ASPECT = 1.6;
+async function addTrees() {
+  const T = (await getJSON('trees.json').catch(() => null))?.trees;
+  if (!T || !T.length) return;
+  const con = T.filter(t => t.height_m >= CONIFER_MIN_H && t.height_m / t.radius_m >= CONIFER_MIN_ASPECT), rnd = T.filter(t => !con.includes(t));
+  const cone = new THREE.ConeGeometry(1, 1, 10); cone.translate(0, 0.5, 0);
+  const ball = new THREE.SphereGeometry(1, 12, 8); ball.translate(0, 1, 0);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  for (const [list, geo, kind] of [[con, cone, 'conifer'], [rnd, ball, 'round']]) {
+    if (!list.length) continue;
+    const mesh = new THREE.InstancedMesh(geo, scotopicPatch(new THREE.MeshLambertMaterial({ color: '#ffffff' })), list.length);
+    list.forEach((t, i) => {
+      const trunk = kind === 'conifer' ? 0.15 * t.height_m : 0;
+      const sy = kind === 'conifer' ? t.height_m - trunk : t.height_m / 2;
+      m4.compose(new THREE.Vector3(t.x_east_m, t.ground_m + trunk, -t.y_north_m), q, new THREE.Vector3(t.radius_m, sy, t.radius_m));
+      mesh.setMatrixAt(i, m4);
+      mesh.setColorAt(i, c.set(t.colour).convertSRGBToLinear().multiplyScalar(1.3));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+  }
+}
 function dimTerrain(sh, mh, illum, mv) {
   const day = THREE.MathUtils.clamp((sh.altitude + 12) / 18, 0, 1);
   const moon = mh.altitude > 0 ? MOON_GAIN * illum * Math.sin(mh.altitude * Math.PI / 180) : 0;
   hemi.intensity = 0.75 * (NIGHT_FLOOR + (1 - NIGHT_FLOOR) * day) + moon * 0.5;
+  scotopic.value = SCOTOPIC_MAX * (1 - day);
   hemi.color.set(day > 0.5 ? '#ffffff' : '#9fb4d8');
   if (day > 0 || moon === 0) {
     sun.position.copy(sunDir).multiplyScalar(500);
@@ -1035,6 +1104,17 @@ function updateSky() {
   sunMesh.position.copy(sunDir).multiplyScalar(SKY_R);
   const mv = altazVec(mh.altitude, mh.azimuth);
   moonMesh.position.copy(mv).multiplyScalar(SKY_R);
+  sunR = SKY_R * SUN_RADIUS_KM / (Astronomy.Equator(Astronomy.Body.Sun, t, observer, true, true).dist * Astronomy.KM_PER_AU);
+  moonR = SKY_R * MOON_RADIUS_KM / (Astronomy.Equator(Astronomy.Body.Moon, t, observer, true, true).dist * Astronomy.KM_PER_AU);
+  sunMesh.scale.setScalar(sunR); moonMesh.scale.setScalar(moonR);
+  if (params.get('sizes')) document.title = `moon ${(2 * Math.atan(moonMesh.scale.x / moonMesh.position.length()) * 180 / Math.PI).toFixed(4)} deg, sun ${(2 * Math.atan(sunMesh.scale.x / sunMesh.position.length()) * 180 / Math.PI).toFixed(4)} deg`;  // development check of the drawn angular diameters
+  // near side to the site, lunar north pole up (axis from Astronomy Engine; libration not applied)
+  const ax = Astronomy.RotationAxis(Astronomy.Body.Moon, t);
+  const ph = Astronomy.Horizon(t, observer, ax.ra, ax.dec);
+  const toSite = mv.clone().negate();
+  const north = altazVec(ph.altitude, ph.azimuth);
+  north.addScaledVector(toSite, -north.dot(toSite)).normalize();
+  moonMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(toSite, north, new THREE.Vector3().crossVectors(toSite, north)));
   moonArrow.quaternion.setFromUnitVectors(UP, mv);
   sunMesh.visible = sh.altitude > -1;
   moonMesh.visible = moonArrow.visible = mh.altitude > -1;
@@ -1048,6 +1128,7 @@ function updateSky() {
   const illum = Astronomy.Illumination(Astronomy.Body.Moon, t).phase_fraction;
   dimTerrain(sh, mh, illum, mv);
   updateNightSky(t, sh, mh, illum);
+  updateClouds(t, sh, mh, illum);
   const fmt = h => h.altitude > -1 ? `alt ${h.altitude.toFixed(1)}°, az ${h.azimuth.toFixed(1)}°` : `below horizon (alt ${h.altitude.toFixed(1)}°)`;
   $('sunpos').textContent = fmt(sh);
   $('moonpos').textContent = fmt(mh);
@@ -1057,6 +1138,254 @@ function updateSky() {
     (mode === 'replay' ? ' (replay)' : params.get('time') ? ' (set by link)' : '');
   moonLabel.textContent = `Moon, ${(illum * 100).toFixed(0)}% lit`;
   moonArrowLabel.textContent = `Moon: alt ${mh.altitude.toFixed(0)}°, az ${mh.azimuth.toFixed(0)}°`;
+}
+// ---------- clouds: all-sky camera layer and satellite regional layer (optional) ----------
+// Camera: the opacity map on a horizontal plane at the cloud height (image row 0 north, column 0 west), drawn as several copies
+// through the cloud thickness. Satellite: cloud-top heights on a grid around the site, drawn as a surface with copies below it.
+// Live: clouds/cloud_state.json and clouds/regional_state.json. Replay: clouds/nights/<night>/index.json lists the frames of a night.
+const CLOUD_STALE_S = 1800, CLOUD_FRAME_STALE_S = 150, CLOUD_REGION_STALE_S = 900;
+const CLOUD_UNDERSIDE = 0.62, CLOUD_NIGHT_FLOOR = 0.3, CLOUD_MOON_GAIN = 5, CLOUD_RIM_COLOUR = '#8fb8ff', CLOUD_TEX_CACHE = 60;
+let cloudGroup = null, cloudRing = null, cloudNow = null, cloudLive = null, cloudNight = null;
+let cloudFraction = null, clouded = false;  // sky fraction with opacity above 0.5 in the frame shown; above cfg.cloud_close_fraction telescopes close
+let regionGroup = null, regionNow = null, regionLive = null;
+const cloudTex = new Map(), regionStates = new Map();
+function cloudTexture(url) {
+  if (!cloudTex.has(url)) {
+    cloudTex.set(url, new Promise((ok, bad) => new THREE.TextureLoader().load(url, t => { t.encoding = THREE.sRGBEncoding; ok(t); }, undefined, bad)).catch(() => null));
+    if (cloudTex.size > CLOUD_TEX_CACHE) {  // drop the oldest
+      const k = cloudTex.keys().next().value;
+      cloudTex.get(k).then(t => t && t.dispose());
+      cloudTex.delete(k);
+    }
+  }
+  return cloudTex.get(url);
+}
+function cloudMaterial() {
+  return new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, opacity: 1 });
+}
+function buildCloudGroup(layers) {
+  if (cloudGroup) scene.remove(cloudGroup);
+  cloudGroup = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(2, 2);
+  geo.rotateX(-Math.PI / 2);  // image up (north) -> world -z, image right (east) -> world +x
+  // one set of copies sharing a canvas texture; consecutive frames are blended on the canvas (cloudBlend)
+  for (let i = 0; i < layers; i++) {
+    const m = new THREE.Mesh(geo, cloudMaterial());
+    m.material.map = cloudCanvasTex;
+    m.userData.f = layers > 1 ? i / (layers - 1) : 1;
+    m.userData.shade = CLOUD_UNDERSIDE + (1 - CLOUD_UNDERSIDE) * m.userData.f;  // darker underside, brighter top
+    m.renderOrder = 5 + i;
+    m.visible = false;
+    cloudGroup.add(m);
+  }
+  // limit of the camera's view at the cloud height
+  cloudRing = new THREE.Mesh(new THREE.RingGeometry(0.995, 1, 180),
+    new THREE.MeshBasicMaterial({ color: CLOUD_RIM_COLOUR, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  cloudRing.rotation.x = -Math.PI / 2;
+  cloudRing.userData.rim = true;
+  cloudGroup.add(cloudRing);
+  cloudGroup.userData.layers = layers;
+  scene.add(cloudGroup);
+}
+// Blend of two frames: both drawn on one canvas with 'lighter' compositing and weights 1 - w and w, i.e. a linear mix of
+// colour and alpha, so where the two frames agree nothing changes during the fade (no pulsing).
+const cloudCanvas = document.createElement('canvas');
+const cloudCtx = cloudCanvas.getContext('2d');
+const cloudCanvasTex = new THREE.CanvasTexture(cloudCanvas);
+cloudCanvasTex.encoding = THREE.sRGBEncoding;
+const cloudImgs = new Map();
+function cloudImage(url) {
+  if (!cloudImgs.has(url)) {
+    cloudImgs.set(url, new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; }));
+    if (cloudImgs.size > CLOUD_TEX_CACHE) cloudImgs.delete(cloudImgs.keys().next().value);
+  }
+  return cloudImgs.get(url);
+}
+let cloudPair = null, cloudCut = null;
+function cloudBlend(pair, w) {
+  if (pair.drawn != null && Math.abs(pair.drawn - w) < 0.04) return;
+  const tb0 = performance.now();
+  const a = pair.ia, b = pair.ib;
+  if (cloudCanvas.width !== a.width) { cloudCanvas.width = a.width; cloudCanvas.height = a.height; }
+  // each frame is moved along the measured cloud motion to the clock time before mixing: sh = shift from a to b (fraction of the image; row, column)
+  const sh = (b && pair.f.shift) || [0, 0], W = cloudCanvas.width, H = cloudCanvas.height;
+  cloudCtx.globalCompositeOperation = 'source-over';
+  cloudCtx.clearRect(0, 0, W, H);
+  cloudCtx.globalCompositeOperation = 'lighter';
+  cloudCtx.globalAlpha = b ? 1 - w : 1;
+  cloudCtx.drawImage(a, sh[1] * w * W, sh[0] * w * H);
+  if (b && w > 0) { cloudCtx.globalAlpha = w; cloudCtx.drawImage(b, -sh[1] * (1 - w) * W, -sh[0] * (1 - w) * H); }
+  cloudCanvasTex.needsUpdate = true;
+  pair.drawn = w;
+  perf.blend += performance.now() - tb0; perf.blendN++;
+}
+function showCloudFrame(base, f, meta, g, w) {
+  // f: frame at or before the clock; g: the next frame (or null); w: 0-1 position of the clock between them.
+  // Each frame: { image, height_above_site_m, half_width_m }; meta: { layers, thickness_m }
+  if (!g) { g = f; w = 0; }
+  cloudNow = f;
+  if (!cloudGroup || cloudGroup.userData.layers !== meta.layers) buildCloudGroup(meta.layers);
+  const place = pair => {
+    cloudBlend(pair, w);
+    const h = f.height_above_site_m + (g.height_above_site_m - f.height_above_site_m) * w;
+    const r = f.half_width_m + (g.half_width_m - f.half_width_m) * w;
+    cloudCut = { r, rim: f.rim ? f.rim.map((v, k) => v + ((g.rim ? g.rim[k] : v) - v) * w) : null };
+    cloudGroup.children.forEach(m => {
+      if (m.userData.rim) { m.scale.set(r, r, 1); m.position.set(0, h, 0); return; }
+      m.visible = true;
+      m.scale.set(r, 1, r);
+      m.position.set(0, h + (m.userData.f - 0.5) * meta.thickness_m, 0);
+    });
+  };
+  if (cloudPair && cloudPair.f === f && cloudPair.g === g) { if (cloudPair.ready) place(cloudPair); return; }
+  const pair = cloudPair = { f, g, ready: false };
+  Promise.all([cloudImage(base + f.image), g === f ? null : cloudImage(base + g.image)]).then(([ia, ib]) => {
+    if (cloudPair !== pair || !ia) return;  // a newer pair was asked for meanwhile
+    pair.ia = ia; pair.ib = ib; pair.ready = true;
+    place(pair);
+  });
+}
+// Satellite layer texture: the regional image on a canvas, with the camera's field cut out at the camera layer's radius of the
+// moment (cutRegion) and the cloud the camera sees at its rim carried outward by azimuth, so the two layers always meet.
+const REGION_JOIN_POWER = 2;  // satellite weight across the join: tuned so an overcast sky has the same brightness through it
+const REGION_CUT_MIN_MS = 500;  // the cut re-uploads the whole texture: at most twice a second (the camera radius and rim change slowly)
+const REGION_CANVAS = 2048, REGION_RIM_FADE = 0.12, REGION_CARRY = 2.0, REGION_LAYERS_ALPHA = 1.0;
+const regionCanvas = document.createElement('canvas');
+regionCanvas.width = regionCanvas.height = REGION_CANVAS;
+const regionCtx = regionCanvas.getContext('2d', { willReadFrequently: true });  // the cut reads pixels back; keep the canvas on the CPU
+const regionCanvasTex = new THREE.CanvasTexture(regionCanvas);
+regionCanvasTex.encoding = THREE.sRGBEncoding;
+let regionImg = null, regionMeta = null, regionCutDrawn = null, regionCutAt = 0;
+const perf = { cut: 0, cutN: 0, blend: 0, blendN: 0 };
+function cutRegion() {
+  const t0 = performance.now();
+  cutRegionInner();
+  const d = performance.now() - t0;
+  if (d > 0.5) { perf.cut += d; perf.cutN++; }
+}
+function cutRegionInner() {
+  if (!regionImg || !regionMeta) return;
+  const cut = cloudGroup && cloudGroup.visible !== false && cloudCut ? cloudCut : null;
+  const key = regionImg.src + (cut ? Math.round(cut.r / 25) + (cut.rim ? cut.rim.map(v => Math.round(v * 10)).join('') : '') : 'none');
+  if (regionCutDrawn === key) return;
+  const t = performance.now(), fresh = !regionCutDrawn || !regionCutDrawn.startsWith(regionImg.src);
+  if (!fresh && t - regionCutAt < REGION_CUT_MIN_MS) return;  // a new scan is drawn at once; changes of the cut are rate limited
+  regionCutAt = t;
+  regionCutDrawn = key;
+  const N = REGION_CANVAS, c = N / 2, ctx = regionCtx;
+  ctx.globalCompositeOperation = 'copy'; ctx.globalAlpha = 1;
+  ctx.drawImage(regionImg, 0, 0, N, N);
+  if (cut) {
+    // Per pixel in the box around the camera's field: the larger of the satellite cloud and the camera's rim cloud carried
+    // outward (by azimuth, fading to nothing at REGION_CARRY x R), then the hole: nothing inside (1 - fade) R, rising to full
+    // at R with the square-root weight that pairs with the camera layer's fade.
+    const R = cut.r / regionMeta.half_width_m * c;  // camera radius in canvas pixels
+    const half = Math.ceil(R * REGION_CARRY) + 2, x0 = Math.round(c) - half, size = 2 * half;
+    const id = ctx.getImageData(x0, x0, size, size), D = id.data, rim = cut.rim, nb = rim ? rim.length : 0;
+    const rin = R * (1 - REGION_RIM_FADE), rout = R * REGION_CARRY, L = regionMeta.layers;
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      const dx = i - half + 0.5, dy = j - half + 0.5, r = Math.hypot(dx, dy);
+      if (r > rout) continue;
+      const p = 4 * (j * size + i);
+      let al = D[p + 3] / 255;
+      if (rim && r > rin) {
+        const az = (Math.atan2(dx, -dy) / (2 * Math.PI) * nb + nb) % nb - 0.5, k0 = Math.floor(az), t = az - k0;
+        const o = (rim[(k0 + nb) % nb] * (1 - t) + rim[(k0 + 1 + nb) % nb] * t) * Math.min(1, (rout - r) / (rout - R));
+        const ac = 1 - Math.pow(1 - REGION_LAYERS_ALPHA * o, 1 / L);
+        if (ac > al) { al = ac; D[p] = D[p + 1] = D[p + 2] = Math.round(255 * (1 - 0.25 * o)); }
+      }
+      if (r < R) al *= r <= rin ? 0 : Math.pow((r - rin) / (R - rin), REGION_JOIN_POWER);
+      D[p + 3] = Math.round(255 * al);
+    }
+    ctx.putImageData(id, x0, x0);
+  }
+  regionCanvasTex.needsUpdate = true;
+}
+async function showRegion(base, r) {
+  // r: { image, state } (replay) or a full state with y_m (live)
+  if (regionNow === r) return;
+  regionNow = r;
+  let c = r.y_m ? r : regionStates.get(base + r.state);
+  if (!c) {
+    c = await getJSON(base + r.state).catch(() => null);
+    if (!c) return;
+    regionStates.set(base + r.state, c);
+    if (regionStates.size > 12) regionStates.delete(regionStates.keys().next().value);
+  }
+  const img = await cloudImage(base + r.image);
+  if (regionNow !== r || !img) return;
+  if (regionGroup) { scene.remove(regionGroup); regionGroup.children[0].geometry.dispose(); }
+  regionGroup = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(2 * c.half_width_m, 2 * c.half_width_m, c.n - 1, c.n - 1);
+  geo.rotateX(-Math.PI / 2);
+  const P = geo.attributes.position.array;
+  for (let i = 0; i < c.n * c.n; i++) P[3 * i + 1] = c.y_m[i];  // vertex order: rows from north, columns from west
+  for (let i = 0; i < c.layers; i++) {
+    const f = c.layers > 1 ? i / (c.layers - 1) : 1;
+    const m = new THREE.Mesh(geo, cloudMaterial());
+    m.material.map = regionCanvasTex;
+    m.position.y = (f - 1) * c.thickness_m;
+    m.userData.shade = CLOUD_UNDERSIDE + (1 - CLOUD_UNDERSIDE) * f;
+    m.renderOrder = 2 + i;
+    regionGroup.add(m);
+  }
+  regionImg = img; regionMeta = c; regionCutDrawn = null;
+  scene.add(regionGroup);
+  updateSky();
+}
+async function addClouds() {
+  cloudLive = await getJSON('clouds/cloud_state.json').catch(() => null);
+  regionLive = await getJSON('clouds/regional_state.json').catch(() => null);
+}
+async function loadCloudNight(dateStr) {
+  // Frames of the night starting on local date dateStr, if that night has been exported
+  const n = await getJSON(`clouds/nights/${dateStr}/index.json`).catch(() => null);
+  if (n) { n.base = `clouds/nights/${dateStr}/`; n.frames.forEach(f => f.ms = +new Date(f.t)); n.regional.forEach(f => f.ms = +new Date(f.t)); }
+  return n;
+}
+function latestAt(list, ms, stale) {
+  // Latest entry at or before ms, if it is no older than stale seconds (entries sorted by time)
+  let lo = 0, hi = list.length - 1, best = null;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (list[mid].ms <= ms) { best = list[mid]; lo = mid + 1; } else hi = mid - 1; }
+  return best && ms - best.ms <= stale * 1000 ? best : null;
+}
+function updateClouds(t, sh, mh, illum) {
+  const on = $('showclouds').checked, ms = +t;
+  let frame = null, region = null;
+  if (mode === 'replay' && cloudNight) {
+    frame = latestAt(cloudNight.frames, ms, CLOUD_FRAME_STALE_S);
+    region = latestAt(cloudNight.regional, ms + CLOUD_REGION_STALE_S * 500, CLOUD_REGION_STALE_S);  // the scan nearest in time
+    if (frame) {
+      const nx = cloudNight.frames[cloudNight.frames.indexOf(frame) + 1];
+      const near = nx && nx.ms - frame.ms <= CLOUD_FRAME_STALE_S * 1000;  // no blending across a gap in the frames
+      showCloudFrame(cloudNight.base, frame, cloudNight, near ? nx : null, near ? Math.min(1, (ms - frame.ms) / (nx.ms - frame.ms)) : 0);
+    }
+    if (region) showRegion(cloudNight.base, region);
+    // fetch the next few frames ahead of the replay clock
+    if (frame) { const i = cloudNight.frames.indexOf(frame); for (let k = 1; k <= 4 && i + k < cloudNight.frames.length; k++) cloudImage(cloudNight.base + cloudNight.frames[i + k].image); }
+  } else if (mode !== 'replay') {
+    if (cloudLive && Math.abs(ms - new Date(cloudLive.utc)) / 1000 < CLOUD_STALE_S) { frame = cloudLive; showCloudFrame('', cloudLive, cloudLive); }
+    if (regionLive && Math.abs(ms - new Date(regionLive.utc_start)) / 1000 < CLOUD_STALE_S) { region = regionLive; showRegion('', regionLive); }
+  }
+  // cloud closure: independent of the Clouds checkbox (that only hides the drawing)
+  cloudFraction = frame && frame.cloud_fraction != null ? frame.cloud_fraction : null;
+  const was = clouded;
+  clouded = cloudFraction != null && cloudFraction >= (cfg.cloud_close_fraction ?? 0.7);
+  if (clouded !== was && mode !== 'replay') applyTelescopes(lastTel);  // replay applies the telescopes after the sky
+  if (cloudGroup) cloudGroup.visible = on && !!frame;
+  if (regionGroup) regionGroup.visible = on && !!region;
+  if (!frame) cloudCut = null;
+  cutRegion();
+  // lit by the Sun by day, by the Moon at night, with a floor so the layer stays visible on dark nights
+  const day = THREE.MathUtils.clamp((sh.altitude + 12) / 18, 0, 1);
+  const moon = mh.altitude > 0 ? MOON_GAIN * illum * Math.sin(mh.altitude * Math.PI / 180) : 0;
+  const b = Math.min(1, CLOUD_NIGHT_FLOOR + (1 - CLOUD_NIGHT_FLOOR) * day + CLOUD_MOON_GAIN * moon);  // cloud scatters far more light than the ground
+  const tint = day > 0.5 ? [1, 1, 1] : [0.82, 0.87, 1];
+  for (const g of [cloudGroup, regionGroup]) if (g) g.children.forEach(m => {
+    if (m.userData.rim) return;
+    const c = tint.map(v => v * b * m.userData.shade);
+    m.material.color.setRGB(...c);
+  });
 }
 // ---------- alert targets (optional layer) ----------
 const alertObjs = [];
@@ -1156,7 +1485,7 @@ function applyReplay() {
   applyWeather(atTime(replay.rec.weather, ms));
   applyAlerts(atTime(replay.rec.alerts, ms));
   if (!replay.rec.telescopes.length && !replay.rec.weather.length)
-    $('status').innerHTML = '<span class="warn">No history recorded for this night</span>';
+    $('status').innerHTML = cloudNight ? 'Clouds from the all-sky camera; no telescope or weather history for this night' : '<span class="warn">No history recorded for this night</span>';
 }
 async function setMode(m, dateStr) {
   mode = m;
@@ -1168,6 +1497,7 @@ async function setMode(m, dateStr) {
     const d = dateStr || await latestNight() || new Date(Date.now() - 12 * 36e5).toLocaleDateString('en-CA', { timeZone: cfg.timezone });
     $('rdate').value = d;
     replay = await loadHistory(d);
+    cloudNight = await loadCloudNight(d);
     const pt = params.get('time') ? +new Date(params.get('time')) : null;
     if (pt && pt > replay.t0 && pt < replay.t1) replay.t = pt;  // ?time= sets the replay position
     applyReplay();
@@ -1178,7 +1508,7 @@ async function setMode(m, dateStr) {
 }
 $('m-live').onclick = () => setMode('live');
 $('m-replay').onclick = () => setMode('replay');
-$('rdate').onchange = async e => { replay = await loadHistory(e.target.value); applyReplay(); };
+$('rdate').onchange = async e => { replay = await loadHistory(e.target.value); cloudNight = await loadCloudNight(e.target.value); applyReplay(); };
 $('rslider').oninput = e => { if (!replay) return; replay.t = replay.t0 + (replay.t1 - replay.t0) * e.target.value / 1000; applyReplay(); };
 $('rplay').onclick = () => { if (!replay) return; replay.playing = !replay.playing; $('rplay').textContent = replay.playing ? 'Pause' : 'Play'; };
 let lastFrame = performance.now();
@@ -1212,8 +1542,8 @@ function placeLabels() {
     if (l.kind === 'bldg' && !showB) { l.el.style.display = 'none'; continue; }
     place(l.el, o.x_east_m, l.kind === 'scope' ? o.dome_top_m + 4 : o.top_m + 3, -o.y_north_m);
   }
-  if (sunMesh.visible) place(sunLabel, sunMesh.position.x, sunMesh.position.y + SUN_R * 2.2, sunMesh.position.z); else sunLabel.style.display = 'none';
-  if (moonMesh.visible) place(moonLabel, moonMesh.position.x, moonMesh.position.y + MOON_R * 1.6, moonMesh.position.z); else moonLabel.style.display = 'none';
+  if (sunMesh.visible) place(sunLabel, sunMesh.position.x, sunMesh.position.y + sunR * 2.2 + SKY_R * 0.004, sunMesh.position.z); else sunLabel.style.display = 'none';
+  if (moonMesh.visible) place(moonLabel, moonMesh.position.x, moonMesh.position.y + moonR * 1.6 + SKY_R * 0.004, moonMesh.position.z); else moonLabel.style.display = 'none';
   if (moonArrow.visible) { const p = tipOf(moonArrow, 20); place(moonArrowLabel, p.x, p.y, p.z); } else moonArrowLabel.style.display = 'none';
   if (windArrow.visible) { const p = tipOf(windArrow, 18); place(windLabel, p.x, p.y + 4, p.z); } else windLabel.style.display = 'none';
   for (const a of stationArrows) {
@@ -1310,12 +1640,28 @@ const loader = (() => {
   loader.step(2);
   const styles = await getJSON('building_styles.json').catch(() => null);
   scene.add(addBuildings((await getJSON('buildings.json')).buildings, model.grid, terrain.material.map, styles));
+  // await addTrees();  // tree crowns switched off (Ryan, 2026-12-01); trees are in the LiDAR terrain
+  const photoTex = terrain.material.map;
+  $('surfmap').addEventListener('change', () => {
+    // planning map: surface classes from the near-infrared photos (terrain_surface_map.jpg) in place of the photo
+    if ($('surfmap').checked && !terrain.userData.mapTex) {
+      terrain.userData.mapTex = new THREE.TextureLoader().load('terrain_surface_map.jpg');
+      terrain.userData.mapTex.encoding = THREE.sRGBEncoding;
+      terrain.userData.mapTex.anisotropy = photoTex.anisotropy;
+    }
+    terrain.material.map = $('surfmap').checked ? terrain.userData.mapTex : photoTex;
+    terrain.material.needsUpdate = true;
+  });
+  if (params.get('surfmap')) { $('surfmap').checked = true; $('surfmap').dispatchEvent(new Event('change')); }
   addScopes();
   addWind((await getJSON('weather_stations.json').catch(() => null))?.stations);
   addSky();
   loader.step(3);
   await addNightSky();
   await addSkyglow();
+  await addClouds();
+  $('showclouds').addEventListener('change', updateSky);
+  if (params.get('clouds') === '0') $('showclouds').checked = false;
   applyTheme();
   $('showalerts').checked = !!cfg.alerts_default_on;
   if (params.get('places')) $('plabels').checked = true;
@@ -1334,15 +1680,26 @@ const loader = (() => {
     controls.target.set(c[3], c[4], c[5]);
     controls.update();
   }
+  if (params.get('reset')) setTimeout(() => $('compass').click(), 300);  // development check of the reset button
   if (params.get('look') === 'moon') {  // camera at the summit looking at the Moon (used to check the phase)
     camera.position.set(0, 20, 0);
-    controls.target.copy(moonMesh.position);
-    camera.fov = 8;
+    controls.target.copy(moonMesh.position).multiplyScalar(1000 / SKY_R).add(camera.position);  // a point 1 km away towards the Moon (the controls keep the camera within maxDistance of the target)
+    camera.fov = 1.5;
     camera.updateProjectionMatrix();
   }
   requestAnimationFrame(animate);
   await loader.finish();
   window.viewerReady = true;
+  if (params.get('perf')) {  // ?perf=<report url>: play the replay for 20 s of real time and report the frame rate (development check)
+    if (mode === 'replay' && replay) { replay.playing = true; if (params.get('speed')) $('rspeed').value = params.get('speed'); }
+    await new Promise(r => setTimeout(r, 3000));  // let textures settle
+    let n = 0, worst = 0, last = performance.now();
+    perf.cut = perf.cutN = perf.blend = perf.blendN = 0;
+    const t0 = last, tick = t => { n++; worst = Math.max(worst, t - last); last = t; if (t - t0 < 20000) requestAnimationFrame(tick); else {
+      const q = `fps=${(n / (t - t0) * 1000).toFixed(1)}&worst_ms=${worst.toFixed(0)}&cut_ms=${(perf.cut / Math.max(perf.cutN, 1)).toFixed(1)}&cuts=${perf.cutN}&blend_ms=${(perf.blend / Math.max(perf.blendN, 1)).toFixed(2)}&blends=${perf.blendN}&tag=${params.get('tag') || ''}`;
+      new Image().src = params.get('perf') + '?' + q; } };
+    requestAnimationFrame(tick);
+  }
 })().catch(err => { console.error(err); loader.fail(err); });
 </script>
 </body>
