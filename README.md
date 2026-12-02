@@ -1,6 +1,6 @@
 # Ōtehīwai Mt John Observatory site overview
 
-A 3D view of the Mt John summit with the current weather, Sun and Moon, and the pointing and status of each telescope. It is served as a static page by GitHub Pages; open `index.html` from any web server (for example `python3 -m http.server`) to run it locally.
+A 3D view of the Mt John summit with the current weather, clouds, Sun and Moon, and the pointing and status of each telescope, with replay of past nights. The site runs at https://spcs.canterbury.ac.nz/~rri38/mjo_monitor/ from a clone of this repo on whetu (`~/html/mjo_monitor`), which is the prime deployment: deploy with `git push live main` (the clone accepts pushes and updates its files on arrival). The live data (state files, `history/`, `clouds/nights/`) are written there by the feeds in the private mjo_feeds repo and are not kept in git. Open `index.html` from any web server (for example `python3 -m http.server`) to run it locally.
 
 **Development zone:** the telescope states and replay history (`history_mock/`) are mock data driven by recorded MJO weather node1 measurements.
 
@@ -14,7 +14,7 @@ A 3D view of the Mt John summit with the current weather, Sun and Moon, and the 
 | `surface_classes.png`, `terrain_surface_map.jpg` | Surface classes of the summit from the near-infrared aerial photos (Surface map toggle) | `site_map/classify_surface_nir.py`, `build_3d_model.py` |
 | `building_styles.json` | Building colours sampled from site photos | by hand |
 | `config.json` | Viewer settings and closure limits | by hand |
-| `telescope_state.json`, `weather_state.json`, `alerts_state.json` | Current state, polled by the viewer | `site_map/feeds/*.py` |
+| `telescope_state.json`, `weather_state.json`, `alerts_state.json` | Current state, polled by the viewer | mjo_feeds `weather_nodes.py`, `telescopes.py`, `alerts.py` |
 | `landscape/ring_*`, `landscape/landscape.json` | Terrain rings around the summit model: Mt John, the Mackenzie Basin and the Southern Alps (heights with Earth curvature, colour-matched textures) | `site_map/build_landscape.py` |
 | `landscape/lights.json` | Town lights at real building positions, shown at night | `site_map/build_town_lights.py` |
 | `landscape/place_labels.json` | Place names, Māori name first (Place names toggle) | `site_map/build_place_labels.py` |

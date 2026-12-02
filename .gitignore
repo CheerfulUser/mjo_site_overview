@@ -1,2 +1,7 @@
 *.tmp
 .DS_Store
+
+# live data written on the deployment by the mjo_feeds repo
+history/
+clouds/nights/*
+!clouds/nights/2026-11-27/
