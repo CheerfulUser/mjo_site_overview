@@ -1487,6 +1487,14 @@ function applyReplay() {
   if (!replay.rec.telescopes.length && !replay.rec.weather.length)
     $('status').innerHTML = cloudNight ? 'Clouds from the all-sky camera; no telescope or weather history for this night' : '<span class="warn">No history recorded for this night</span>';
 }
+async function setDateRange() {
+  // The date field spans the nights with any record: weather history (history/index.json) and cloud replay
+  // (clouds/nights/index.json)
+  const h = await getJSON(histDir() + '/index.json').catch(() => ({ dates: [] }));
+  const c = await getJSON('clouds/nights/index.json').catch(() => ({ nights: [] }));
+  const all = [...(h.dates || []), ...(c.nights || [])].sort();
+  if (all.length) { $('rdate').min = all[0]; $('rdate').max = all[all.length - 1]; }
+}
 async function setMode(m, dateStr) {
   mode = m;
   $('m-live').classList.toggle('on', m === 'live');
@@ -1494,6 +1502,7 @@ async function setMode(m, dateStr) {
   $('replaybar').style.display = m === 'replay' ? 'flex' : 'none';
   document.body.classList.toggle('replaying', m === 'replay');
   if (m === 'replay') {
+    await setDateRange();
     const d = dateStr || await latestNight() || new Date(Date.now() - 12 * 36e5).toLocaleDateString('en-CA', { timeZone: cfg.timezone });
     $('rdate').value = d;
     replay = await loadHistory(d);
