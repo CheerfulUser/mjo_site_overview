@@ -8,11 +8,11 @@
   /* Mackenzie theme: colours of the place, sampled from the site imagery (upgrade_lead/site_colour_schemes): tussock
      panels, Takapo (Lake Tekapo) turquoise and Takamana (Lake Alexandrina) blue for accents, headings and edges;
      telescope and status colours checked for colour-blind separation and contrast (check_palette.py) */
-  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #214329; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; --contours: url(motifs/contours_light.png); color-scheme: light; }
+  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #5c2a80; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; --contours: url(motifs/contours_light.png); color-scheme: light; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
+    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   }
-  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
+  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
   body { position: fixed; inset: 0; }  /* iOS Safari scrolls a body wider than the screen despite overflow: hidden */
   #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }  /* labels never widen the page */
@@ -258,9 +258,9 @@
 // Data files (written by site_map/feeds/*.py): telescope_state.json, weather_state.json, alerts_state.json;
 // history/<UTC date>_<kind>.jsonl for replay, listed in history/index.json. Settings in config.json. Test links: ?time=ISO, ?theme=, ?select=<id>,
 // ?look=moon, ?alerts=1, ?places=1, ?history=<dir>, ?replay=<YYYY-MM-DD>.
-// telescope colours (Mackenzie theme): Takapo turquoise, Takamana blue, tussock gold, native green; beams use this bright
+// telescope colours (Mackenzie theme): Takapo turquoise, Takamana blue, tussock gold, purple (B&C); beams use this bright
 // set in either theme, the table squares the theme's --scope-n
-const COLORS = ["#8ddde7", "#73a1dc", "#d9af54", "#587c5f", "#cc5de8", "#22b8cf", "#ffffff"];
+const COLORS = ["#8ddde7", "#73a1dc", "#d9af54", "#8e63c9", "#cc5de8", "#22b8cf", "#ffffff"];
 const BEAM_LEN = 3000, BEAM_END_R = 6;  // m: long enough to pass through the cloud layer (~1.5 km up), widening so it stays visible far out
 const ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
 // Small arrows at each weather node (weather_stations.json), drawn STATION_ABOVE_ROOF m above its roof (mast heights unknown)
