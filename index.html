@@ -5,33 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mt John Live Status</title>
 <style>
-  :root { --bg: #eef2f6; --panel: rgba(255, 255, 255, 0.92); --fg: #1f2328; --muted: #59636e; --accent: #0969da;
-          --line: rgba(31, 35, 40, 0.15); --hover: rgba(9, 105, 218, 0.1); --wind: #0b7285; --bldg-label: #ffe2c2;
-          --bad: #cf222e; --warn: #bc4c00; --panel-solid: #ffffff; color-scheme: light; }
+  /* Mackenzie theme: colours of the place, sampled from the site imagery (upgrade_lead/site_colour_schemes): tussock
+     panels, Takapo (Lake Tekapo) turquoise and Takamana (Lake Alexandrina) blue for accents, headings and edges;
+     telescope and status colours checked for colour-blind separation and contrast (check_palette.py) */
+  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #214329; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; color-scheme: light; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #0d1117; --panel: rgba(22, 27, 34, 0.92); --fg: #e6edf3; --muted: #8b949e;
-          --accent: #58a6ff; --line: rgba(230, 237, 243, 0.15); --hover: rgba(88, 166, 255, 0.15); --wind: #3bc9db;
-          --bldg-label: #ffd7a8; --bad: #ff6b6b; --warn: #ff922b; --panel-solid: #161b22; color-scheme: dark; }
+    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; color-scheme: dark; }
   }
-  :root[data-theme="dark"] { --bg: #0d1117; --panel: rgba(22, 27, 34, 0.92); --fg: #e6edf3; --muted: #8b949e;
-          --accent: #58a6ff; --line: rgba(230, 237, 243, 0.15); --hover: rgba(88, 166, 255, 0.15); --wind: #3bc9db;
-          --bldg-label: #ffd7a8; --bad: #ff6b6b; --warn: #ff922b; --panel-solid: #161b22; color-scheme: dark; }
+  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
   body { position: fixed; inset: 0; }  /* iOS Safari scrolls a body wider than the screen despite overflow: hidden */
   #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }  /* labels never widen the page */
   #view { position: absolute; inset: 0; }
   .card { position: absolute; z-index: 50; background: var(--panel); color: var(--fg); padding: 10px 12px; border-radius: 6px;
-          font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border: 1px solid var(--line); }
+          font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-top: 3px solid var(--card-edge); }
   #panel { top: 12px; left: 12px; width: 340px; max-height: calc(100vh - 420px); overflow-y: auto; }
+  #panel h1, #detail h2, #wind h3, th { color: var(--heading); }
   #panel h1 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .btn { background: none; border: 1px solid var(--line); color: var(--fg); border-radius: 4px; font-size: 12px;
+  .btn { background: none; border: 1px solid var(--btn-line); color: var(--fg); border-radius: 4px; font-size: 12px;
          padding: 2px 8px; cursor: pointer; }
-  .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   #modes { flex: 1; display: flex; align-items: center; gap: 4px; }
   #bugreport { margin-left: auto; text-decoration: none; }
   table { border-collapse: collapse; width: 100%; margin-top: 6px; }
   td, th { padding: 2px 4px; text-align: left; vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; }
+  th { font-weight: 500; }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
   .opts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: var(--muted); align-items: center; }
   .status { color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -47,8 +45,8 @@
   .label.wind, .label.sky { font-weight: 600; }
   .label.station { font-size: 11px; transform: translate(-50%, 6px); }  /* under the node's arrow, clear of the telescope labels above */
   .label.alert { color: #e5b8ff; font-weight: 600; }
-  .label.scope.fault, .cond-fault { color: #ff5c5c; }
-  .label.scope.weather, .cond-weather { color: #ff922b; }
+  .label.scope.fault, .cond-fault { color: var(--bad); }
+  .label.scope.weather, .cond-weather { color: var(--warn); }
   .label.scope.fault { animation: fault-flash 1s steps(1, end) infinite; }
   @keyframes fault-flash { 50% { color: #ffffff; } }
   @media (prefers-reduced-motion: reduce) { .label.scope.fault { animation: none; } }
@@ -111,7 +109,7 @@
   #rslider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #rtime { flex: none; font-variant-numeric: tabular-nums; }
   #rplay { flex: none; width: 5.2em; text-align: center; }  /* the same width for Play and Pause, so the track does not move */
-  #compass { right: 14px; bottom: 14px; border-radius: 50%; width: 56px; height: 56px; padding: 0;
+  #compass { right: 14px; bottom: 14px; border-radius: 50%; border-top-width: 1px; width: 56px; height: 56px; padding: 0;
              display: grid; place-items: center; font-weight: 700; }
   #compass span { display: block; transform-origin: center; }
   #compass { cursor: pointer; pointer-events: auto; }
@@ -119,15 +117,15 @@
   /* Loading screen: the logo's emblem (logo/emblem_loading.svg, site_map/build_logo.py), its sky - Crux, the Pointers,
      Canopus, Achernar, the Magellanic Clouds - turning clockwise about the south celestial pole behind fixed mountains */
   #loading { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center;
-             justify-content: center; gap: 22px; padding: 16px; color: #e6edf3; text-align: center;
-             background: radial-gradient(ellipse at 50% 115%, #1c2b4d 0%, #0b1224 45%, #03050b 100%);
+             justify-content: center; gap: 22px; padding: 16px; color: #f1ebda; text-align: center;
+             background: radial-gradient(ellipse at 50% 115%, #308493 0%, #1a3447 48%, #0c1820 100%);  /* Takapo rising into Takamana */
              transition: opacity 0.9s ease; }
   #loading.done { opacity: 0; pointer-events: none; }
   #loading .emblem { width: min(240px, 60vw); aspect-ratio: 1; display: block; }
   #loading h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: 0.3px; }
-  #loading .bar { width: min(260px, 70vw); height: 4px; border-radius: 2px; background: rgba(230, 237, 243, 0.15); overflow: hidden; }
-  #loading .bar span { display: block; height: 100%; width: 0; background: #58a6ff; transition: width 0.3s ease; }
-  #loading .msg { font-size: 13px; color: #8b949e; min-height: 1.3em; max-width: 420px; }
+  #loading .bar { width: min(260px, 70vw); height: 4px; border-radius: 2px; background: rgba(241, 235, 218, 0.18); overflow: hidden; }
+  #loading .bar span { display: block; height: 100%; width: 0; background: #d9af54; transition: width 0.3s ease; }
+  #loading .msg { font-size: 13px; color: #c9bf9f; min-height: 1.3em; max-width: 420px; }
   #loading .msg.err { color: #ff6b6b; }
   @media (prefers-reduced-motion: reduce) { #loading, #loading .bar span { transition: none; } }
   /* Phones and small windows (body.compact, from COMPACT_QUERY): full-width cards, each collapsed to one line until
@@ -252,7 +250,9 @@
 // Data files (written by site_map/feeds/*.py): telescope_state.json, weather_state.json, alerts_state.json;
 // history/<UTC date>_<kind>.jsonl for replay, listed in history/index.json. Settings in config.json. Test links: ?time=ISO, ?theme=, ?select=<id>,
 // ?look=moon, ?alerts=1, ?places=1, ?history=<dir>, ?replay=<YYYY-MM-DD>.
-const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ff922b', '#cc5de8', '#22b8cf', '#ffffff'];
+// telescope colours (Mackenzie theme): Takapo turquoise, Takamana blue, tussock gold, native green; beams use this bright
+// set in either theme, the table squares the theme's --scope-n
+const COLORS = ["#8ddde7", "#73a1dc", "#d9af54", "#587c5f", "#cc5de8", "#22b8cf", "#ffffff"];
 const BEAM_LEN = 3000, BEAM_END_R = 6;  // m: long enough to pass through the cloud layer (~1.5 km up), widening so it stays visible far out
 const ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
 // Small arrows at each weather node (weather_stations.json), drawn STATION_ABOVE_ROOF m above its roof (mast heights unknown)
@@ -732,7 +732,7 @@ function addScopes() {
     pickables.push(pick);
     scene.add(marker, beam, pick);
     const row = document.createElement('tr');
-    row.innerHTML = `<td><span class="swatch" style="background:${COLORS[i % COLORS.length]}"></span>${s.name}</td><td>–</td><td>–</td><td>–</td>`;
+    row.innerHTML = `<td><span class="swatch" style="background:var(--scope-${i + 1}, ${COLORS[i % COLORS.length]})"></span>${s.name}</td><td>–</td><td>–</td><td>–</td>`;
     row.onclick = () => showDetail(s.id);
     tbody.appendChild(row);
     const el = label(s.name, 'scope');
