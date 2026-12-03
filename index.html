@@ -1111,6 +1111,20 @@ function dimTerrain(sh, mh, illum, mv) {
     sun.color.set('#c8d4ff');
   }
 }
+// Daylight under cloud: global light is 1 - 0.75 N^3.4 of clear sky for cloud fraction N (Kasten & Czeplak 1980, Solar
+// Energy 24, 177), so full cloud leaves a quarter; the direct beam is cut by the covered fraction and the sky turns grey.
+const OVERCAST_SKY = new THREE.Color('#8c939c');
+let skyCover = null;  // cloud fraction the sky indicator shows (camera, else satellite over the site), or null
+function applyOvercast(sh) {
+  const day = THREE.MathUtils.clamp((sh.altitude + 12) / 18, 0, 1);
+  if (skyCover == null || day === 0) return;
+  const n = THREE.MathUtils.clamp(skyCover, 0, 1), g = 1 - 0.75 * Math.pow(n, 3.4), w = 1 - g;
+  hemi.intensity *= 1 - day * w;
+  sun.intensity *= 1 - day * (1 - g * (1 - n));
+  const grey = OVERCAST_SKY.clone().multiplyScalar(Math.max(0.15, scene.background.r * 0.3 + scene.background.g * 0.6 + scene.background.b * 0.1) / 0.6);
+  scene.background = scene.background.clone().lerp(grey, day * w / 0.75);
+  if (scene.fog) scene.fog.color.copy(scene.background);
+}
 function updateSky() {
   const t = now();
   const sh = hor(Astronomy.Body.Sun, t), mh = hor(Astronomy.Body.Moon, t);
@@ -1144,6 +1158,7 @@ function updateSky() {
   dimTerrain(sh, mh, illum, mv);
   updateNightSky(t, sh, mh, illum);
   updateClouds(t, sh, mh, illum);
+  applyOvercast(sh);
   const fmt = h => h.altitude > -1 ? `alt ${h.altitude.toFixed(1)}°, az ${h.azimuth.toFixed(1)}°` : `below horizon (alt ${h.altitude.toFixed(1)}°)`;
   $('sunpos').textContent = fmt(sh);
   $('moonpos').textContent = fmt(mh);
@@ -1466,8 +1481,9 @@ function updateClouds(t, sh, mh, illum) {
   cloudFraction = frame && frame.cloud_fraction != null ? frame.cloud_fraction : null;
   // sky indicator: the camera's cloud fraction when a frame is current, else the satellite's over the site
   const night = sh.altitude < 0;
+  skyCover = cloudFraction != null ? cloudFraction : region && region.site_cloud_fraction != null ? region.site_cloud_fraction : null;
   if (cloudFraction != null) setCloudBadge(cloudFraction, 'all-sky camera', night);
-  else if (region && region.site_cloud_fraction != null) setCloudBadge(region.site_cloud_fraction, 'Himawari-9 within 8 km of the site', night);
+  else if (skyCover != null) setCloudBadge(skyCover, 'Himawari-9 within 8 km of the site', night);
   else setCloudBadge(null);
   const was = clouded;
   clouded = cloudFraction != null && cloudFraction >= (cfg.cloud_close_fraction ?? 0.7);
