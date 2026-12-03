@@ -27,6 +27,8 @@
   .btn { background: none; border: 1px solid var(--line); color: var(--fg); border-radius: 4px; font-size: 12px;
          padding: 2px 8px; cursor: pointer; }
   .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #modes { flex: 1; display: flex; align-items: center; gap: 4px; }
+  #bugreport { margin-left: auto; text-decoration: none; }
   table { border-collapse: collapse; width: 100%; margin-top: 6px; }
   td, th { padding: 2px 4px; text-align: left; vertical-align: top; }
   th { color: var(--muted); font-weight: 500; }
@@ -146,7 +148,8 @@
     <label><input id="plabels" type="checkbox"> Place names</label>
     <label><input id="showalerts" type="checkbox"> Alert targets</label>
     <label><input id="showclouds" type="checkbox" checked> Clouds</label>
-    <span><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button></span>
+    <span id="modes"><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button>
+    <a id="bugreport" class="btn" href="https://github.com/CheerfulUser/mjo_site_overview/issues" target="_blank" rel="noopener" title="Report a problem with the monitor">Report bug</a></span>
   </div>
   <div id="alerts" style="display:none"><table><thead><tr><th>Alert</th><th>Alt</th><th>Reachable by</th></tr></thead><tbody id="alertrows"></tbody></table>
     <div id="alertstatus" class="status"></div></div>
