@@ -80,10 +80,11 @@
   #wind .top { display: flex; gap: 12px; align-items: center; }
   #wind svg { width: 84px; height: 84px; flex: none; }
   #wind .big { font-size: 20px; font-weight: 700; }
-  #cloudbadge { margin-left: auto; align-self: flex-start; display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  #skybadges { margin-left: auto; align-self: flex-start; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  #cloudbadge, #rainbadge { display: flex; align-items: center; gap: 5px; white-space: nowrap;
                 border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px 2px 6px; font-size: 12px; font-weight: 600; }
-  #cloudbadge[hidden] { display: none; }
-  #wind #cloudbadge svg { width: 18px; height: 18px; }
+  #cloudbadge[hidden], #rainbadge[hidden] { display: none; }
+  #wind #cloudbadge svg, #wind #rainbadge svg { width: 18px; height: 18px; }
   #sky .kv td:first-child { width: 48px; }
   /* fixed columns sized for the widest text ('One Metre', 'Above limit') so a status change never moves the other columns */
   #wind .limits { table-layout: fixed; }
@@ -210,6 +211,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="ic-clear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></symbol>
   <symbol id="ic-part" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 2.5v1.5M2.5 9H4M4.4 4.4l1 1M13.6 4.4l-1 1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 20h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 8 20z" fill="var(--panel-solid)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-rain" viewBox="0 0 24 24"><path d="M12 3c3.2 4.4 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.6 6-11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="ic-clear-night" viewBox="0 0 24 24"><path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.4A7 7 0 0 1 15.5 3.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="ic-part-night" viewBox="0 0 24 24"><path d="M10.5 2.5a6 6 0 1 0 4.2 9.5A5 5 0 0 1 10.5 2.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 20h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 8 20z" fill="var(--panel-solid)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="ic-full" viewBox="0 0 24 24"><path d="M7 19h11a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 19z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
@@ -232,7 +234,10 @@
       <div id="wdir">From –</div>
       <div id="wextra" class="status"></div>
     </div>
-    <div id="cloudbadge" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use id="cloudicon" href="#ic-part"/></svg><span id="cloudtext"></span></div>
+    <div id="skybadges">
+      <div id="cloudbadge" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use id="cloudicon" href="#ic-part"/></svg><span id="cloudtext"></span></div>
+      <div id="rainbadge" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-rain"/></svg><span id="raintext"></span></div>
+    </div>
     <span class="chev more" aria-hidden="true"></span>
   </div>
   <h3>Closure limits</h3>
@@ -1491,6 +1496,22 @@ function setCloudBadge(f, source, night) {
   $('cloudtext').textContent = { clear: 'Clear', part: 'Part cloud', full: 'Full cloud' }[k];
   b.title = `Cloud fraction ${Math.round(100 * f)} % (${source})`;
 }
+function applyRain(r, ref) {
+  // Chance of rain at either weather node within 5 min (mjo_feeds rain_risk.py), rounded to the nearest per cent;
+  // hidden when unknown or older than cfg.rain_stale_after_s
+  const b = $('rainbadge');
+  const age = r && r.updated_utc ? (ref - new Date(r.updated_utc)) / 1000 : Infinity;
+  const p5 = r && r.p ? r.p['5'] : null, p60 = r && r.p ? r.p['60'] : null;
+  const show = r && age <= (cfg.rain_stale_after_s ?? 300) && (r.status === 'raining' || r.status === 'recent' || (r.status === 'dry' && p5 != null));
+  b.hidden = !show;
+  if (!show) return;
+  const pc = v => `${Math.round(100 * v)} %`;
+  $('raintext').textContent = r.status === 'raining' ? 'Raining' : r.status === 'recent' ? 'Rain stopped' : `5 min: ${pc(p5)}`;
+  b.title = r.status === 'dry'
+    ? `Chance of rain reported at either weather node within 5 min: ${pc(p5)}` + (p60 != null ? `; within 60 min: ${pc(p60)}` : '') +
+      ` (${r.fit === 'full' ? 'station and weather models' : 'station only'}; updated ${r.updated_utc.slice(11, 16)} UTC)`
+    : r.status === 'raining' ? 'A weather node reports rain' : `A weather node reported rain ${r.minutes_since_rain ?? ''} min ago; the forecast resumes 15 min after the rain rate falls to zero`;
+}
 function latestAt(list, ms, stale) {
   // Latest entry at or before ms, if it is no older than stale seconds (entries sorted by time)
   let lo = 0, hi = list.length - 1, best = null;
@@ -1583,12 +1604,13 @@ async function getJSON(name) {
 }
 async function pollLive() {
   if (mode !== 'live') return;
-  const [tel, wx, al] = await Promise.all(['telescope_state.json', 'weather_state.json', 'alerts_state.json']
+  const [tel, wx, al, rn] = await Promise.all(['telescope_state.json', 'weather_state.json', 'alerts_state.json', 'rain_state.json']
     .map(n => getJSON(n).catch(() => null)));
   if (mode !== 'live') return;
   updateSky();
   applyTelescopes(tel);
   applyWeather(wx);
+  applyRain(rn, Date.now());
   if ($('showalerts').checked) applyAlerts(al); else lastAlerts = al;
 }
 
@@ -1607,7 +1629,7 @@ async function loadHistory(dateStr) {
   const t0 = localNoon(dateStr), t1 = localNoon(next);  // 23 or 25 h on the daylight saving changes
   const sunset = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, -1, new Date(t0), 1).date;
   const days = [...new Set([t0, t1 - 1].map(x => new Date(x).toISOString().slice(0, 10)))];
-  const rec = { telescopes: [], weather: [], alerts: [] };
+  const rec = { telescopes: [], weather: [], alerts: [], rain: [] };
   for (const kind of Object.keys(rec)) {
     for (const d of days) {
       try {
@@ -1679,6 +1701,7 @@ function applyReplay() {
   updateSky();
   applyTelescopes(atTime(replay.rec.telescopes, ms));
   applyWeather(atTime(replay.rec.weather, ms));
+  applyRain(atTime(replay.rec.rain, ms), ms);
   applyAlerts(atTime(replay.rec.alerts, ms));
   if (!replay.rec.telescopes.length && !replay.rec.weather.length)
     $('status').innerHTML = cloudNight ? 'Clouds from the all-sky camera; no telescope or weather history for this night' : '<span class="warn">No history recorded for this night</span>';
@@ -1812,8 +1835,9 @@ function updatePanelSummary() {
   const rows = [...document.querySelectorAll('#scopes tbody tr')];
   const n = k => rows.filter(r => r.classList.contains('cond-' + k)).length;
   const f = n('fault'), w = n('weather');
-  $('psummary').textContent = `${rows.length} telescopes` + (f ? ` · ${f} fault${f > 1 ? 's' : ''}` : '') +
-    (w ? ` · ${w} closed for weather` : '') + (f || w ? '' : ' · all nominal');
+  const known = lastTel && lastTel.telescopes && Object.keys(lastTel.telescopes).length;
+  $('psummary').textContent = `${rows.length} telescopes` + (!known ? ' · no live status' : (f ? ` · ${f} fault${f > 1 ? 's' : ''}` : '') +
+    (w ? ` · ${w} closed for weather` : '') + (f || w ? '' : ' · all nominal'));
 }
 
 // ---------- loading screen ----------
