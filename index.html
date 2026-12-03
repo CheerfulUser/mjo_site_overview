@@ -17,16 +17,16 @@
   body { position: fixed; inset: 0; }  /* iOS Safari scrolls a body wider than the screen despite overflow: hidden */
   #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }  /* labels never widen the page */
   #view { position: absolute; inset: 0; }
-  /* panels: the skyline seen from the summit (the Southern Alps about Aoraki, azimuth 240-360 deg) along the top edge and
-     Mt John's 20 m contours fading in from the corner (motifs/, upgrade_lead/site_motifs/make_motifs.py) */
-  .card { position: absolute; z-index: 50; color: var(--fg); padding: 16px 12px 10px; border-radius: 6px;
+  /* panels: a Takapo band along the top (the main panel: the skyline seen from the summit, the Southern Alps about
+     Aoraki, azimuth 240-360 deg) and Mt John's 20 m contours fading in from the corner (motifs/, upgrade_lead/site_motifs/make_motifs.py) */
+  .card { position: absolute; z-index: 50; color: var(--fg); padding: 10px 12px; border-radius: 6px;
           background: var(--contours) right -70px bottom -90px / 280px no-repeat, var(--panel);
-          font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border: 1px solid var(--line); }
-  .card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: var(--card-edge);
+          font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-top: 3px solid var(--card-edge); }
+  #panel { border-top: 1px solid var(--line); padding-top: 16px; }
+  #panel::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: var(--card-edge);
                   -webkit-mask: url(motifs/skyline.svg) 0 0 / 100% 100% no-repeat; mask: url(motifs/skyline.svg) 0 0 / 100% 100% no-repeat;
                   border-radius: 6px 6px 0 0; pointer-events: none; }
-  #compass { background: var(--panel); }
-  #compass::before { display: none; }
+  #compass { background: var(--panel); border-top: 1px solid var(--line); }
   #panel { top: 12px; left: 12px; width: 340px; max-height: calc(100vh - 420px); overflow-y: auto; }
   #panel h1, #detail h2, #wind h3, th { color: var(--heading); }
   #panel h1 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
