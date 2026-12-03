@@ -27,7 +27,7 @@
                   -webkit-mask: url(motifs/skyline.svg) 0 0 / 100% 100% no-repeat; mask: url(motifs/skyline.svg) 0 0 / 100% 100% no-repeat;
                   border-radius: 6px 6px 0 0; pointer-events: none; }
   #compass { background: var(--panel); border-top: 1px solid var(--line); }
-  #panel { top: 12px; left: 12px; width: 340px; max-height: calc(100vh - 420px); overflow-y: auto; }
+  #panel { top: 12px; left: 12px; width: 340px; box-sizing: border-box; max-height: calc(100vh - 420px); overflow-y: auto; }
   #panel h1, #detail h2, #wind h3, th { color: var(--heading); }
   #panel h1 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .btn { background: none; border: 1px solid var(--btn-line); color: var(--fg); border-radius: 4px; font-size: 12px;
@@ -39,7 +39,8 @@
   td, th { padding: 2px 4px; text-align: left; vertical-align: top; }
   th { font-weight: 500; }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
-  .opts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: var(--muted); align-items: center; }
+  .opts { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; color: var(--muted); }
+  .opts .optrow { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
   .status { color: var(--muted); font-size: 12px; margin-top: 4px; }
   .bad { color: var(--bad); }
   .warn { color: var(--warn); }
@@ -180,12 +181,12 @@
   <div>Current weather and telescope conditions. Click on a telescope to see its condition and observing queue.</div>
   <table id="scopes"><thead><tr><th>Telescope</th><th>Alt</th><th>Az</th><th>Status</th></tr></thead><tbody></tbody></table>
   <div class="opts">
-    <label><input id="blabels" type="checkbox"> Building labels</label>
-    <label><input id="plabels" type="checkbox"> Place names</label>
-    <label><input id="showalerts" type="checkbox"> Alert targets</label>
-    <label><input id="showclouds" type="checkbox" checked> Clouds</label>
-    <span id="modes"><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button>
-    <a id="bugreport" class="btn" href="https://github.com/CheerfulUser/mjo_site_overview/issues" target="_blank" rel="noopener" title="Report a problem with the monitor">Report bug</a></span>
+    <div class="optrow"><label><input id="blabels" type="checkbox"> Building labels</label>
+      <label><input id="plabels" type="checkbox"> Place names</label></div>
+    <div class="optrow"><label><input id="showalerts" type="checkbox"> Alert targets</label>
+      <label><input id="showclouds" type="checkbox" checked> Clouds</label></div>
+    <div class="optrow"><span id="modes"><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button>
+      <a id="bugreport" class="btn" href="https://github.com/CheerfulUser/mjo_site_overview/issues" target="_blank" rel="noopener" title="Report a problem with the monitor">Report bug</a></span></div>
   </div>
   <div id="alerts" style="display:none"><table><thead><tr><th>Alert</th><th>Alt</th><th>Reachable by</th></tr></thead><tbody id="alertrows"></tbody></table>
     <div id="alertstatus" class="status"></div></div>
@@ -233,7 +234,7 @@
     <div>
       <div class="big" id="wspeed">– km/h</div>
       <div id="wgust">Gusts – km/h</div>
-      <div id="wdir">From –</div>
+      <div id="wdir">–</div>
       <div id="wextra" class="status"></div>
     </div>
     <div id="skybadges">
@@ -889,7 +890,7 @@ function applyWeather(w) {
   const spd = w.wind_speed_kmh, gust = w.wind_gust_kmh, dir = w.wind_dir_deg;
   $('wspeed').textContent = spd != null ? spd.toFixed(0) + ' km/h' : '– km/h';
   $('wgust').textContent = 'Gusts ' + (gust != null ? gust.toFixed(0) : '–') + ' km/h';
-  $('wdir').textContent = dir != null ? `From ${card(dir)} (${dir.toFixed(0)}°)` : 'From –';
+  $('wdir').textContent = dir != null ? `${card(dir)} (${dir.toFixed(0)}°)` : '–';
   const extra = [];
   if (w.temperature_c != null) extra.push(w.temperature_c.toFixed(1) + ' °C');
   if (w.humidity_pct != null) extra.push(w.humidity_pct.toFixed(0) + '% RH');
@@ -1498,11 +1499,15 @@ function setCloudBadge(f, source, night) {
   b.className = { clear: '', part: 'lvl-warn', full: 'lvl-bad' }[k];
   b.title = `Cloud fraction ${Math.round(100 * f)} % (${source})`;
 }
+let rainHold = null;
 function applyRain(r, ref) {
-  // Chance of rain at either weather node within 5 min (mjo_feeds rain_risk.py), rounded to the nearest per cent;
-  // hidden when unknown or older than cfg.rain_stale_after_s
+  // Chance of rain at either weather node within 5 min (mjo_feeds rain_risk.py), rounded to the nearest per cent. A
+  // failed fetch or an 'unknown' state keeps the last good state until it is cfg.rain_stale_after_s old, so the badge
+  // updates smoothly; hidden after that.
   const b = $('rainbadge');
+  if (r && r.status !== 'unknown') rainHold = r; else r = rainHold;
   const age = r && r.updated_utc ? (ref - new Date(r.updated_utc)) / 1000 : Infinity;
+  if (age < -60) r = null;  // a held state from later than the time shown (replay moved back)
   const p5 = r && r.p ? r.p['5'] : null, p60 = r && r.p ? r.p['60'] : null;
   const show = r && age <= (cfg.rain_stale_after_s ?? 300) && (r.status === 'raining' || r.status === 'recent' || (r.status === 'dry' && p5 != null));
   b.hidden = !show;
