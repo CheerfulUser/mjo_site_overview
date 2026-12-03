@@ -1689,7 +1689,15 @@ async function setDateRange() {
   const h = await getJSON(histDir() + '/index.json').catch(() => ({ dates: [] }));
   const c = await getJSON('clouds/nights/index.json').catch(() => ({ nights: [] }));
   const all = [...(h.dates || []), ...(c.nights || [])].sort();
-  if (all.length) { $('rdate').min = all[0]; $('rdate').max = all[all.length - 1]; }
+  // never after the day holding the present (days run from local noon) nor before the first record
+  const today = new Date(Date.now() - 12 * 36e5).toLocaleDateString('en-CA', { timeZone: cfg.timezone });
+  $('rdate').max = today;
+  $('rdate').min = all.length && all[0] < today ? all[0] : today;
+}
+function clampDate(d) {
+  // a date typed or linked outside the range snaps to its nearest end
+  const lo = $('rdate').min, hi = $('rdate').max;
+  return lo && d < lo ? lo : hi && d > hi ? hi : d;
 }
 async function setMode(m, dateStr) {
   mode = m;
@@ -1701,9 +1709,10 @@ async function setMode(m, dateStr) {
     await setDateRange();
     // default: the day holding the present (local noon to noon), so the replay opens on the latest data
     const d = dateStr || new Date(Date.now() - 12 * 36e5).toLocaleDateString('en-CA', { timeZone: cfg.timezone });
-    $('rdate').value = d;
-    replay = await loadHistory(d);
-    cloudNight = await loadCloudNight(d);
+    const day = clampDate(d);
+    $('rdate').value = day;
+    replay = await loadHistory(day);
+    cloudNight = await loadCloudNight(day);
     const pt = params.get('time') ? +new Date(params.get('time')) : null;
     if (pt && pt > replay.t0 && pt < replay.t1) replay.t = pt;  // ?time= sets the replay position
     applyReplay();
@@ -1714,7 +1723,12 @@ async function setMode(m, dateStr) {
 }
 $('m-live').onclick = () => setMode('live');
 $('m-replay').onclick = () => setMode('replay');
-$('rdate').onchange = async e => { replay = await loadHistory(e.target.value); cloudNight = await loadCloudNight(e.target.value); applyReplay(); };
+$('rdate').onchange = async e => {
+  const d = clampDate(e.target.value);
+  if (!d) return;
+  e.target.value = d;
+  replay = await loadHistory(d); cloudNight = await loadCloudNight(d); applyReplay();
+};
 $('rslider').oninput = e => { if (!replay) return; replay.t = Math.min(replayEnd(), replay.t0 + (replay.t1 - replay.t0) * e.target.value / 1000); applyReplay(); };
 $('rplay').onclick = () => { if (!replay) return; replay.playing = !replay.playing; $('rplay').textContent = replay.playing ? 'Pause' : 'Play'; };
 let lastFrame = performance.now();
