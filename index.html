@@ -92,6 +92,8 @@
   #rtrack { position: relative; flex: 1; min-width: 160px; height: 44px; margin: 0 8px; }
   #rbands { position: absolute; left: 0; right: 0; top: 16px; height: 10px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
   #rbands div { position: absolute; top: 0; bottom: 0; }
+  #rfuture { position: absolute; right: 0; top: 14px; height: 14px; width: 0; border-radius: 0 6px 6px 0; pointer-events: none;
+             background: repeating-linear-gradient(135deg, var(--panel-solid) 0 3px, transparent 3px 6px); opacity: 0.85; }
   #rmarks div, #rticks div { position: absolute; transform: translateX(-50%); }
   #rmarks div { top: -2px; line-height: 0; color: var(--fg); }
   #rmarks svg { width: 20px; height: 16px; }
@@ -237,7 +239,7 @@
   <input id="rdate" type="date" title="Day from local noon on this date to noon the next day">
   <button id="rplay" class="btn">Play</button>
   <select id="rspeed" class="btn" title="Replay speed"><option value="60">60×</option><option value="300" selected>300×</option><option value="1200">1200×</option></select>
-  <div id="rtrack"><div id="rbands"></div><div id="rmarks"></div><div id="rticks"></div>
+  <div id="rtrack"><div id="rbands"></div><div id="rfuture" title="Not yet recorded"></div><div id="rmarks"></div><div id="rticks"></div>
     <input id="rslider" type="range" min="0" max="1000" value="0" aria-label="Replay time"></div>
   <span id="rtime" style="white-space:nowrap"></span>
 </div>
@@ -1652,8 +1654,14 @@ function buildReplayTrack() {
   $('rticks').innerHTML = ticks.join('');
   replay.track = t0;
 }
+function replayEnd() {
+  // the replay stops at the present: nothing is recorded after it
+  return Math.min(replay.t1, Date.now());
+}
 function applyReplay() {
   if (replay.track !== replay.t0) buildReplayTrack();
+  const fut = Math.max(0, Math.min(1, (replay.t1 - Date.now()) / (replay.t1 - replay.t0)));
+  $('rfuture').style.width = (100 * fut).toFixed(3) + '%';
   const ms = replay.t;
   const label = replay.playing ? 'Pause' : 'Play';  // a newly loaded night starts paused
   if ($('rplay').textContent !== label) $('rplay').textContent = label;
@@ -1699,15 +1707,16 @@ async function setMode(m, dateStr) {
 $('m-live').onclick = () => setMode('live');
 $('m-replay').onclick = () => setMode('replay');
 $('rdate').onchange = async e => { replay = await loadHistory(e.target.value); cloudNight = await loadCloudNight(e.target.value); applyReplay(); };
-$('rslider').oninput = e => { if (!replay) return; replay.t = replay.t0 + (replay.t1 - replay.t0) * e.target.value / 1000; applyReplay(); };
+$('rslider').oninput = e => { if (!replay) return; replay.t = Math.min(replayEnd(), replay.t0 + (replay.t1 - replay.t0) * e.target.value / 1000); applyReplay(); };
 $('rplay').onclick = () => { if (!replay) return; replay.playing = !replay.playing; $('rplay').textContent = replay.playing ? 'Pause' : 'Play'; };
 let lastFrame = performance.now();
 function stepReplay(nowMs) {
   const dt = nowMs - lastFrame;
   lastFrame = nowMs;
   if (mode === 'replay' && replay && replay.playing) {
-    replay.t = Math.min(replay.t1, replay.t + dt * parseFloat($('rspeed').value));
-    if (replay.t >= replay.t1) { replay.playing = false; $('rplay').textContent = 'Play'; }
+    const end = replayEnd();
+    replay.t = Math.min(end, replay.t + dt * parseFloat($('rspeed').value));
+    if (replay.t >= end) { replay.playing = false; $('rplay').textContent = 'Play'; }
     applyReplay();
   }
 }
