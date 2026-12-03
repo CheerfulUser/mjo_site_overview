@@ -1154,6 +1154,69 @@ function updateSky() {
   moonLabel.textContent = `Moon, ${(illum * 100).toFixed(0)}% lit`;
   moonArrowLabel.textContent = `Moon: alt ${mh.altitude.toFixed(0)}°, az ${mh.azimuth.toFixed(0)}°`;
 }
+// ---------- precipitation: rain or snow around the viewpoint while it is below the cloud layer ----------
+// Drawn when the weather stations record a rain rate; snow when the air is below cfg.snow_below_c. Fall speeds:
+// raindrops of about 2 mm fall at 6.5 m/s (Gunn & Kinzer 1949), snowflakes at about 1 m/s (Locatelli & Hobbs 1974).
+// Density scales with the rain rate up to heavy rain, 7.6 mm/h (AMS Glossary of Meteorology).
+const PRECIP_MAX = 8000, PRECIP_BOX = 40, PRECIP_RAIN_MS = 6.5, PRECIP_SNOW_MS = 1.0, PRECIP_HEAVY_MM_H = 7.6;
+const PRECIP_STREAK_S = 0.12;  // rain streak length: the drop's travel in this time (motion blur, as the eye sees it)
+const PRECIP_DEFAULT_BASE_M = 1500;  // cloud level when no layer is drawn (as mjo_feeds live_clouds DEFAULT_HEIGHT_M)
+const precipPos = new Float32Array(PRECIP_MAX * 3);
+for (let i = 0; i < precipPos.length; i++) precipPos[i] = (Math.random() - 0.5) * 2 * PRECIP_BOX;
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PRECIP_MAX * 6), 3));
+const rainLines = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.6, depthWrite: false }));
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PRECIP_MAX * 3), 3));
+const flake = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+})();
+const snowPoints = new THREE.Points(snowGeo, new THREE.PointsMaterial({ map: flake, size: 8, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false }));
+rainLines.frustumCulled = snowPoints.frustumCulled = false;
+rainLines.visible = snowPoints.visible = false;
+let precipLast = 0;
+function precipBase() {
+  // height of the cloud above the summit ground (m): the camera layer drawn now, else the satellite top over the site
+  if (cloudGroup && cloudGroup.visible && cloudNow) return cloudNow.height_above_site_m - 0.5 * (cloudNow.thickness_m || 0);
+  const r = mode !== 'replay' ? regionLive : null;
+  if (r && r.top_near_site_m_asl != null && model) return r.top_near_site_m_asl - model.summit.ground_m_asl;
+  return PRECIP_DEFAULT_BASE_M;
+}
+function updatePrecip(now) {
+  const dt = Math.min(0.1, (now - (precipLast || now)) / 1000);
+  precipLast = now;
+  const w = lastWx, rate = w && w.rain_rate_mm_h > 0 ? w.rain_rate_mm_h : 0;
+  const on = rate > 0 && $('showclouds').checked && camera.position.y < precipBase();
+  const snow = on && w.temperature_c != null && w.temperature_c < (cfg.snow_below_c ?? 1.0);
+  rainLines.visible = on && !snow; snowPoints.visible = snow;
+  if (!on) return;
+  const n = Math.round(PRECIP_MAX * Math.min(1, Math.max(0.15, rate / PRECIP_HEAVY_MM_H)));
+  // wind drift: the stations give the direction the wind blows from; world x = east, z = -north
+  const sp = (w.wind_speed_kmh || 0) / 3.6, to = ((w.wind_dir_deg || 0) + 180) * Math.PI / 180;
+  const vx = sp * Math.sin(to), vz = -sp * Math.cos(to), vy = -(snow ? PRECIP_SNOW_MS : PRECIP_RAIN_MS);
+  const c = camera.position, B = PRECIP_BOX, wrap = (v, c0) => ((v - c0 + B) % (2 * B) + 2 * B) % (2 * B) - B + c0;
+  const out = (snow ? snowGeo : rainGeo).attributes.position, a = out.array;
+  for (let i = 0; i < n; i++) {
+    const k = 3 * i;
+    precipPos[k] += vx * dt; precipPos[k + 1] += vy * dt; precipPos[k + 2] += vz * dt;
+    // keep each particle in a box that follows the viewpoint
+    const x = wrap(precipPos[k] + c.x, c.x), y = wrap(precipPos[k + 1] + c.y, c.y), z = wrap(precipPos[k + 2] + c.z, c.z);
+    precipPos[k] = x - c.x; precipPos[k + 1] = y - c.y; precipPos[k + 2] = z - c.z;
+    if (snow) { a[k] = x; a[k + 1] = y; a[k + 2] = z; }
+    else {
+      const j = 6 * i;
+      a[j] = x; a[j + 1] = y; a[j + 2] = z;
+      a[j + 3] = x - vx * PRECIP_STREAK_S; a[j + 4] = y - vy * PRECIP_STREAK_S; a[j + 5] = z - vz * PRECIP_STREAK_S;
+    }
+  }
+  (snow ? snowGeo : rainGeo).setDrawRange(0, snow ? n : 2 * n);
+  out.needsUpdate = true;
+}
+
 // ---------- clouds: all-sky camera layer and satellite regional layer (optional) ----------
 // Camera: the opacity map on a horizontal plane at the cloud height (image row 0 north, column 0 west), drawn as several copies
 // through the cloud thickness. Satellite: cloud-top heights on a grid around the site, drawn as a surface with copies below it.
@@ -1351,6 +1414,7 @@ async function showRegion(base, r) {
   updateSky();
 }
 async function addClouds() {
+  scene.add(rainLines, snowPoints);
   cloudLive = await getJSON('clouds/cloud_state.json').catch(() => null);
   regionLive = await getJSON('clouds/regional_state.json').catch(() => null);
 }
@@ -1606,6 +1670,7 @@ function animate(t) {
   requestAnimationFrame(animate);
   stepReplay(t || performance.now());
   controls.update();
+  updatePrecip(t || performance.now());
   renderer.render(scene, camera);
   placeLabels();
 }
