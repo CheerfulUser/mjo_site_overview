@@ -232,6 +232,8 @@ const BEAM_LEN = 3000, BEAM_END_R = 6;  // m: long enough to pass through the cl
 const ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
 // Small arrows at each weather node (weather_stations.json), drawn STATION_ABOVE_ROOF m above its roof (mast heights unknown)
 const STATION_BASE_LEN = 5, STATION_M_PER_KMH = 0.4, STATION_ABOVE_ROOF = 4;
+const STATION_MIN_PX = 15;  // zoomed out: a node arrow's base length would be drawn shorter than this (px); node arrows and
+                            // labels and the telescope labels are then hidden, leaving the main wind arrow and the beams
 const STATION_LABEL_ABOVE = 0;  // node labels hang from the arrow's pivot (m above it), so they stay put as the wind turns
 const MOON_MAP_GAIN = 1.7;  // the lunar map is dark (albedo), so it is scaled up; the shader also keeps only 30 % of the map's colour and half of the horizon reddening
 // Sun and Moon are drawn at their true angular size for the moment: unit spheres scaled to SKY_R x (body radius / topocentric distance)
@@ -883,9 +885,11 @@ function applyStations(w) {
   // Small arrow at each node, pointing where its wind blows to; hidden without that node's data (e.g. mock history)
   for (const a of stationArrows) {
     const d = w && w.stations && w.stations[a.st.id];
-    a.g.visible = !!(d && d.wind_speed_kmh != null && d.wind_dir_deg != null);
-    if (!a.g.visible) continue;
-    a.g.userData.setLength(STATION_BASE_LEN + STATION_M_PER_KMH * d.wind_speed_kmh);
+    a.data = !!(d && d.wind_speed_kmh != null && d.wind_dir_deg != null);
+    a.g.visible = a.data;
+    if (!a.data) continue;
+    a.len = STATION_BASE_LEN + STATION_M_PER_KMH * d.wind_speed_kmh;
+    a.g.userData.setLength(a.len);
     const to = THREE.MathUtils.degToRad((d.wind_dir_deg + 180) % 360);
     a.g.quaternion.setFromUnitVectors(UP, new THREE.Vector3(Math.sin(to), 0, -Math.cos(to)));
     a.el.textContent = `${a.st.name}: ${d.wind_speed_kmh.toFixed(0)} km/h`;
@@ -1664,12 +1668,16 @@ renderer.domElement.addEventListener('pointerup', e => {
 });
 function placeLabels() {
   const showB = $('blabels').checked, showP = $('plabels').checked;
+  const pxPerM = window.innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  // zoomed out: every node arrow would be drawn shorter than STATION_MIN_PX (without node data, the base length at the orbit centre)
+  const px = stationArrows.filter(a => a.data).map(a => a.len * pxPerM / camera.position.distanceTo(a.g.position));
+  const zoomedOut = (px.length ? Math.max(...px) : STATION_BASE_LEN * pxPerM / camera.position.distanceTo(controls.target)) < STATION_MIN_PX;
   for (const { el, p } of placeLabelEls) {
     if (showP) place(el, p.x_east_m, p.z_m, -p.y_north_m); else el.style.display = 'none';
   }
   for (const l of labels) {
     const o = l.obj;
-    if (l.kind === 'bldg' && !showB) { l.el.style.display = 'none'; continue; }
+    if ((l.kind === 'bldg' && !showB) || (l.kind === 'scope' && zoomedOut)) { l.el.style.display = 'none'; continue; }
     place(l.el, o.x_east_m, l.kind === 'scope' ? o.dome_top_m + 4 : o.top_m + 3, -o.y_north_m);
   }
   if (sunMesh.visible) place(sunLabel, sunMesh.position.x, sunMesh.position.y + sunR * 2.2 + SKY_R * 0.004, sunMesh.position.z); else sunLabel.style.display = 'none';
@@ -1677,6 +1685,7 @@ function placeLabels() {
   if (moonArrow.visible) { const p = tipOf(moonArrow, 20); place(moonArrowLabel, p.x, p.y, p.z); } else moonArrowLabel.style.display = 'none';
   if (windArrow.visible) { const p = tipOf(windArrow, 18); place(windLabel, p.x, p.y + 4, p.z); } else windLabel.style.display = 'none';
   for (const a of stationArrows) {
+    a.g.visible = !!a.data && !zoomedOut;
     if (a.g.visible) place(a.el, a.g.position.x, a.g.position.y + STATION_LABEL_ABOVE, a.g.position.z); else a.el.style.display = 'none';
   }
   for (const a of alertObjs) { const p = tipOf(a.g, 16); place(a.el, p.x, p.y, p.z); }
