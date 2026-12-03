@@ -144,7 +144,6 @@
   <table id="scopes"><thead><tr><th>Telescope</th><th>Alt</th><th>Az</th><th>Status</th></tr></thead><tbody></tbody></table>
   <div class="opts">
     <label><input id="blabels" type="checkbox"> Building labels</label>
-    <label><input id="surfmap" type="checkbox"> Surface map</label>
     <label><input id="plabels" type="checkbox"> Place names</label>
     <label><input id="showalerts" type="checkbox"> Alert targets</label>
     <label><input id="showclouds" type="checkbox" checked> Clouds</label>
@@ -1654,18 +1653,6 @@ const loader = (() => {
   const styles = await getJSON('building_styles.json').catch(() => null);
   scene.add(addBuildings((await getJSON('buildings.json')).buildings, model.grid, terrain.material.map, styles));
   // await addTrees();  // tree crowns switched off (Ryan, 2026-12-01); trees are in the LiDAR terrain
-  const photoTex = terrain.material.map;
-  $('surfmap').addEventListener('change', () => {
-    // planning map: surface classes from the near-infrared photos (terrain_surface_map.jpg) in place of the photo
-    if ($('surfmap').checked && !terrain.userData.mapTex) {
-      terrain.userData.mapTex = new THREE.TextureLoader().load('terrain_surface_map.jpg');
-      terrain.userData.mapTex.encoding = THREE.sRGBEncoding;
-      terrain.userData.mapTex.anisotropy = photoTex.anisotropy;
-    }
-    terrain.material.map = $('surfmap').checked ? terrain.userData.mapTex : photoTex;
-    terrain.material.needsUpdate = true;
-  });
-  if (params.get('surfmap')) { $('surfmap').checked = true; $('surfmap').dispatchEvent(new Event('change')); }
   addScopes();
   addWind((await getJSON('weather_stations.json').catch(() => null))?.stations);
   addSky();

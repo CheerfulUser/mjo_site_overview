@@ -11,7 +11,7 @@ A 3D view of the Mt John summit with the current weather, clouds, Sun and Moon, 
 | `index.html` | The viewer | |
 | `vendor/` | three.js r128 with OrbitControls and Astronomy Engine 2.1.19 (MIT licences), served with the page because the UC web server's content policy blocks most CDNs | downloaded |
 | `terrain_heights.bin`, `terrain_texture.jpg`, `terrain_texture_hi.jpg`, `model.json`, `buildings.json` | Terrain, aerial photo (0.5 m; 0.15 m on desktops), telescope geometry and building meshes | `site_map/build_3d_model.py` |
-| `surface_classes.png`, `terrain_surface_map.jpg` | Surface classes of the summit from the near-infrared aerial photos (Surface map toggle) | `site_map/classify_surface_nir.py`, `build_3d_model.py` |
+| `surface_classes.png`, `terrain_surface_map.jpg` | Surface classes of the summit from the near-infrared aerial photos (not shown on the page) | `site_map/classify_surface_nir.py`, `build_3d_model.py` |
 | `building_styles.json` | Building colours sampled from site photos | by hand |
 | `config.json` | Viewer settings and closure limits | by hand |
 | `telescope_state.json`, `weather_state.json`, `alerts_state.json` | Current state, polled by the viewer | mjo_feeds `weather_nodes.py`, `telescopes.py`, `alerts.py` |
