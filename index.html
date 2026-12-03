@@ -180,6 +180,8 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="ic-clear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></symbol>
   <symbol id="ic-part" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 2.5v1.5M2.5 9H4M4.4 4.4l1 1M13.6 4.4l-1 1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 20h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 8 20z" fill="var(--panel-solid)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-clear-night" viewBox="0 0 24 24"><path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.4A7 7 0 0 1 15.5 3.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-part-night" viewBox="0 0 24 24"><path d="M10.5 2.5a6 6 0 1 0 4.2 9.5A5 5 0 0 1 10.5 2.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 20h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 8 20z" fill="var(--panel-solid)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="ic-full" viewBox="0 0 24 24"><path d="M7 19h11a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 19z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 </svg>
 <div id="wind" class="card">
@@ -1359,16 +1361,16 @@ async function loadCloudNight(dateStr) {
   return n;
 }
 let cloudBadgeKey = null;
-function setCloudBadge(f, source) {
-  // Clear / part cloud / full cloud, thresholds from config (okta scale); icon and words, never colour alone
+function setCloudBadge(f, source, night) {
+  // Clear / part cloud / full cloud, thresholds from config (okta scale); icon and words, never colour alone; Moon for the Sun at night
   const k = f == null ? 'none' : f < (cfg.cloud_clear_fraction ?? 0.125) ? 'clear' : f >= (cfg.cloud_full_fraction ?? 0.875) ? 'full' : 'part';
-  const key = k + (f == null ? '' : Math.round(f * 100)) + source;
+  const key = k + (f == null ? '' : Math.round(f * 100)) + source + !!night;
   if (key === cloudBadgeKey) return;
   cloudBadgeKey = key;
   const b = $('cloudbadge');
   b.hidden = k === 'none';
   if (k === 'none') return;
-  $('cloudicon').setAttribute('href', '#ic-' + k);
+  $('cloudicon').setAttribute('href', '#ic-' + k + (night && k !== 'full' ? '-night' : ''));
   $('cloudtext').textContent = { clear: 'Clear', part: 'Part cloud', full: 'Full cloud' }[k];
   b.title = `Cloud fraction ${Math.round(100 * f)} % (${source})`;
 }
@@ -1399,8 +1401,9 @@ function updateClouds(t, sh, mh, illum) {
   // cloud closure: independent of the Clouds checkbox (that only hides the drawing)
   cloudFraction = frame && frame.cloud_fraction != null ? frame.cloud_fraction : null;
   // sky indicator: the camera's cloud fraction when a frame is current, else the satellite's over the site
-  if (cloudFraction != null) setCloudBadge(cloudFraction, 'all-sky camera');
-  else if (region && region.site_cloud_fraction != null) setCloudBadge(region.site_cloud_fraction, 'Himawari-9 within 8 km of the site');
+  const night = sh.altitude < 0;
+  if (cloudFraction != null) setCloudBadge(cloudFraction, 'all-sky camera', night);
+  else if (region && region.site_cloud_fraction != null) setCloudBadge(region.site_cloud_fraction, 'Himawari-9 within 8 km of the site', night);
   else setCloudBadge(null);
   const was = clouded;
   clouded = cloudFraction != null && cloudFraction >= (cfg.cloud_close_fraction ?? 0.7);
