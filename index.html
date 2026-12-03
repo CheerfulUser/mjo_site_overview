@@ -45,7 +45,7 @@
   .label.geo.town { color: #ffc9a3; }
   .label.scope { pointer-events: auto; cursor: pointer; font-weight: 600; }
   .label.wind, .label.sky { font-weight: 600; }
-  .label.station { font-size: 11px; }
+  .label.station { font-size: 11px; transform: translate(-50%, 6px); }  /* under the node's arrow, clear of the telescope labels above */
   .label.alert { color: #e5b8ff; font-weight: 600; }
   .label.scope.fault, .cond-fault { color: #ff5c5c; }
   .label.scope.weather, .cond-weather { color: #ff922b; }
@@ -232,6 +232,7 @@ const BEAM_LEN = 3000, BEAM_END_R = 6;  // m: long enough to pass through the cl
 const ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
 // Small arrows at each weather node (weather_stations.json), drawn STATION_ABOVE_ROOF m above its roof (mast heights unknown)
 const STATION_BASE_LEN = 5, STATION_M_PER_KMH = 0.4, STATION_ABOVE_ROOF = 4;
+const STATION_LABEL_ABOVE = 0;  // node labels hang from the arrow's pivot (m above it), so they stay put as the wind turns
 const MOON_MAP_GAIN = 1.7;  // the lunar map is dark (albedo), so it is scaled up; the shader also keeps only 30 % of the map's colour and half of the horizon reddening
 // Sun and Moon are drawn at their true angular size for the moment: unit spheres scaled to SKY_R x (body radius / topocentric distance)
 const SUN_RADIUS_KM = 695700, MOON_RADIUS_KM = 1737.4;
@@ -1676,7 +1677,7 @@ function placeLabels() {
   if (moonArrow.visible) { const p = tipOf(moonArrow, 20); place(moonArrowLabel, p.x, p.y, p.z); } else moonArrowLabel.style.display = 'none';
   if (windArrow.visible) { const p = tipOf(windArrow, 18); place(windLabel, p.x, p.y + 4, p.z); } else windLabel.style.display = 'none';
   for (const a of stationArrows) {
-    if (a.g.visible) { const p = tipOf(a.g, 6); place(a.el, p.x, p.y + 2, p.z); } else a.el.style.display = 'none';
+    if (a.g.visible) place(a.el, a.g.position.x, a.g.position.y + STATION_LABEL_ABOVE, a.g.position.z); else a.el.style.display = 'none';
   }
   for (const a of alertObjs) { const p = tipOf(a.g, 16); place(a.el, p.x, p.y, p.z); }
   const az = Math.atan2(camera.position.x - controls.target.x, -(camera.position.z - controls.target.z));
