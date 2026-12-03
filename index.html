@@ -793,7 +793,7 @@ function applyTelescopes(st) {
   const ref = now();
   let txt = 'Telescopes: ';
   if (!st) txt += 'no data';
-  else if (!st.updated_utc) txt += 'demo data, no live feed yet';
+  else if (!st.updated_utc) txt += 'no live feed yet';
   else if (/mock/i.test(st.note || '')) txt += `mock data (${st.updated_utc.slice(0, 16).replace('T', ' ')} UTC)`;
   else {
     const stale = mode === 'live' && (ref - new Date(st.updated_utc)) / 1000 > cfg.telescope_stale_after_s;

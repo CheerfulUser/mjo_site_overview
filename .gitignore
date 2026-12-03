@@ -5,3 +5,4 @@
 history/
 clouds/nights/*
 !clouds/nights/2026-11-27/
+history_mock/

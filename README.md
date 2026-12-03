@@ -2,7 +2,7 @@
 
 A 3D view of the Mt John summit with the current weather, clouds, Sun and Moon, and the pointing and status of each telescope, with replay of past nights. The site runs at https://spcs.canterbury.ac.nz/~rri38/mjo_monitor/ from a clone of this repo on whetu (`~/html/mjo_monitor`), which is the prime deployment: deploy with `git push live main` (the clone accepts pushes and updates its files on arrival). The live data (state files, `history/`, `clouds/nights/`) are written there by the feeds in the private mjo_feeds repo and are not kept in git. Open `index.html` from any web server (for example `python3 -m http.server`) to run it locally.
 
-**Development zone:** the telescope states and replay history (`history_mock/`) are mock data driven by recorded MJO weather node1 measurements.
+**Live data only:** weather, cloud and the archive's telescope record are real; there is no live telescope or alert feed yet, so those states are empty. Mock telescope nights for development can be made with `mjo_feeds/make_mock_history.py` into a local `history_mock/` (not published).
 
 ## Files
 
@@ -23,7 +23,6 @@ A 3D view of the Mt John summit with the current weather, clouds, Sun and Moon, 
 | `clouds/` | Cloud layers: the all-sky camera's cloud opacity at the cloud height and the Himawari-9 regional cloud, live (`cloud_state.json`, `regional_state.json`) and per night for replay (`nights/<date>/index.json`) | `allskycloud` development scripts `export_cloud_layer.py`, `export_regional_layer.py`, `export_cloud_night.py` |
 | `sky/skyglow.png`, `sky/skyglow.json` | Artificial sky glow over Mt John from the region's lights (NASA Black Marble VIIRS night lights within 250 km, physics model), drawn at night | `site_map/build_skyglow.py` |
 | `logo/emblem_loading.svg` | Loading-screen emblem: Mt John's real silhouette with its four domes, and the southern sky (Crux, the Pointers, Canopus, Achernar, the Magellanic Clouds) turning about the south celestial pole | `site_map/build_logo.py` |
-| `history_mock/` | Replay history, one JSON-lines file per UTC day and kind, listed in `index.json` | `site_map/feeds/make_mock_history.py` |
 
 All links between files are relative.
 
