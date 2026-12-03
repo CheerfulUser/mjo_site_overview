@@ -12,7 +12,7 @@
   {
    "id": "node2",
    "name": "Node 2",
-   "location": "1m accommodation",
+   "location": "1m",
    "x_east_m": -71.7,
    "y_north_m": -161.4,
    "roof_m": -17.3
