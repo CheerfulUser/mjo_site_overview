@@ -1282,8 +1282,7 @@ function updatePrecip(now) {
 // through the cloud thickness. Satellite: cloud-top heights on a grid around the site, drawn as a surface with copies below it.
 // Live: clouds/cloud_state.json and clouds/regional_state.json. Replay: clouds/nights/<night>/index.json lists the frames of a night.
 const CLOUD_STALE_S = 1800, CLOUD_FRAME_STALE_S = 150, CLOUD_REGION_STALE_S = 900;
-// live satellite layer: scans reach AWS about 18 min after their slot starts and slots are sometimes missing
-const REGION_LIVE_STALE_S = 3600;
+// Satellite layer: scans are sometimes missing; the last scan stays until a new one arrives (no age limit, live and replay)
 const CLOUD_UNDERSIDE = 0.62, CLOUD_NIGHT_FLOOR = 0.3, CLOUD_MOON_GAIN = 5, CLOUD_RIM_COLOUR = '#8fb8ff', CLOUD_TEX_CACHE = 60;
 let cloudGroup = null, cloudRing = null, cloudNow = null, cloudLive = null, cloudNight = null;
 let cloudFraction = null, clouded = false;  // sky fraction with opacity above 0.5 in the frame shown; above cfg.cloud_close_fraction telescopes close
@@ -1529,7 +1528,7 @@ function updateClouds(t, sh, mh, illum) {
   let frame = null, region = null;
   if (mode === 'replay' && cloudNight) {
     frame = latestAt(cloudNight.frames, ms, CLOUD_FRAME_STALE_S);
-    region = latestAt(cloudNight.regional, ms + CLOUD_REGION_STALE_S * 500, CLOUD_REGION_STALE_S);  // the scan nearest in time
+    region = latestAt(cloudNight.regional, ms + CLOUD_REGION_STALE_S * 500, Infinity);  // the scan nearest in time, held until the next
     if (frame) {
       const nx = cloudNight.frames[cloudNight.frames.indexOf(frame) + 1];
       const near = nx && nx.ms - frame.ms <= CLOUD_FRAME_STALE_S * 1000;  // no blending across a gap in the frames
@@ -1540,7 +1539,7 @@ function updateClouds(t, sh, mh, illum) {
     if (frame) { const i = cloudNight.frames.indexOf(frame); for (let k = 1; k <= 4 && i + k < cloudNight.frames.length; k++) cloudImage(cloudNight.base + cloudNight.frames[i + k].image); }
   } else if (mode !== 'replay') {
     if (cloudLive && Math.abs(ms - new Date(cloudLive.utc)) / 1000 < CLOUD_STALE_S) { frame = cloudLive; showCloudFrame('', cloudLive, cloudLive); }
-    if (regionLive && Math.abs(ms - new Date(regionLive.utc_start)) / 1000 < REGION_LIVE_STALE_S) { region = regionLive; showRegion('', regionLive); }
+    if (regionLive) { region = regionLive; showRegion('', regionLive); }
   }
   // cloud closure: independent of the Clouds checkbox (that only hides the drawing)
   cloudFraction = frame && frame.cloud_fraction != null ? frame.cloud_fraction : null;
