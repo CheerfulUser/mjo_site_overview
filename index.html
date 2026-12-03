@@ -1510,10 +1510,9 @@ function applyRain(r, ref) {
   if (!show) return;
   const pc = v => `${Math.round(100 * v)} %`;
   $('raintext').textContent = r.status === 'raining' ? 'Raining' : r.status === 'recent' ? 'Rain stopped' : `5 min: ${pc(p5)}`;
-  // Colour by level: the feed's 'raised' and 'high' levels (the probabilities above which 10 % and 2 % of dry times lie)
-  const lv = (r.levels && r.levels['5']) || {};
-  b.className = r.status === 'raining' ? 'lvl-bad' : r.status === 'recent' ? 'lvl-warn'
-    : p5 >= (lv.high ?? Infinity) ? 'lvl-bad' : p5 >= (lv.raised ?? Infinity) ? 'lvl-warn' : '';
+  // Colour by probability (cfg.rain_warn_probability, cfg.rain_bad_probability); red while raining
+  b.className = r.status === 'raining' ? 'lvl-bad' : r.status !== 'dry' ? ''
+    : p5 >= cfg.rain_bad_probability ? 'lvl-bad' : p5 >= cfg.rain_warn_probability ? 'lvl-warn' : '';
   b.title = r.status === 'dry'
     ? `Chance of rain reported at either weather node within 5 min: ${pc(p5)}` + (p60 != null ? `; within 60 min: ${pc(p60)}` : '') +
       ` (${r.fit === 'full' ? 'station and weather models' : 'station only'}; updated ${r.updated_utc.slice(11, 16)} UTC)`
