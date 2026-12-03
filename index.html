@@ -1480,6 +1480,8 @@ function atTime(list, ms) {
 }
 function applyReplay() {
   const ms = replay.t;
+  const label = replay.playing ? 'Pause' : 'Play';  // a newly loaded night starts paused
+  if ($('rplay').textContent !== label) $('rplay').textContent = label;
   $('rslider').value = Math.round((ms - replay.t0) / (replay.t1 - replay.t0) * 1000);
   const d = new Date(ms);
   $('rtime').textContent = `${fmtLocal(d)} ${tzName(d)}`;
