@@ -732,7 +732,7 @@ function cloudClosure(p) {
 function addScopes() {
   const tbody = document.querySelector('#scopes tbody');
   model.telescopes.forEach((s, i) => {
-    const col = new THREE.Color(COLORS[i % COLORS.length]);
+    const col = new THREE.Color(COLORS[s.colour % COLORS.length]);
     // beam from the dome centre (spring line), marker on the dome top above it
     const origin = new THREE.Vector3(s.x_east_m, s.dome_centre_m ?? s.dome_top_m - 1.5, -s.y_north_m);
     const marker = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 12), new THREE.MeshBasicMaterial({ color: col }));
@@ -748,7 +748,7 @@ function addScopes() {
     pickables.push(pick);
     scene.add(marker, beam, pick);
     const row = document.createElement('tr');
-    row.innerHTML = `<td><span class="swatch" style="background:var(--scope-${i + 1}, ${COLORS[i % COLORS.length]})"></span>${s.name}</td><td>–</td><td>–</td><td>–</td>`;
+    row.innerHTML = `<td><span class="swatch" style="background:var(--scope-${s.colour + 1}, ${COLORS[s.colour % COLORS.length]})"></span>${s.name}</td><td>–</td><td>–</td><td>–</td>`;
     row.onclick = () => showDetail(s.id);
     tbody.appendChild(row);
     const el = label(s.name, 'scope');
@@ -1892,6 +1892,11 @@ const loader = (() => {
   loader.step(0);
   cfg = await getJSON('config.json');
   model = await getJSON('model.json');
+  // Telescope colours stay with each telescope (model order); lists follow cfg.telescope_order
+  model.telescopes.forEach((t, i) => { t.colour = i; });
+  const ord = cfg.telescope_order || [];
+  const rank = t => (ord.indexOf(t.id) + ord.length + 1) % (ord.length + 1);
+  model.telescopes.sort((a, b) => rank(a) - rank(b) || a.colour - b.colour);
   const buf = await (await fetch('terrain_heights.bin')).arrayBuffer();
   terrain = buildTerrain(new Float32Array(buf), model.grid);
   scene.add(terrain);

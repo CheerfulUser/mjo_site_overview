@@ -1,5 +1,5 @@
 {
- "note": "Viewer settings. Closure rules are the operating limits from the telescope manuals (see site_map/CONTEXT.md and code/mt_john/weather/stations/CONTEXT.md); OC uses the B&C limits. warn_fraction and moon_warn_deg are placeholders to be set by MJO. history_dir 'history' is the real record (weather from the nodes since 2024-09, written by the mjo_feeds repo; telescope nights from the archive's FITS headers). No mock data is published. cloud_close_fraction: telescopes show 'closed (cloud)' when the all-sky camera's cloud fraction (sky with opacity above 0.5) reaches it; placeholder to be set by MJO. cloud_clear_fraction / cloud_full_fraction: the weather panel's sky indicator reads Clear below the first and Full cloud at or above the second (okta scale: under 1 okta, 7 oktas or more); placeholders to be set by MJO. snow_below_c: precipitation is drawn as snow below this air temperature (deg C); 1.0 is the mean air temperature at which rain and snow are equally likely (Jennings et al. 2018, Nature Communications 9, 1148); to be checked against Mt John observations. rain_stale_after_s: the weather panel's rain chance (rain_state.json, mjo_feeds rain_risk.py, written every minute) is hidden when older than this. rain_warn_probability / rain_bad_probability: the rain badge turns orange / red at these chances of rain within 5 min (Ryan Ridden, 2026-12-03: 'Orange at 50% and red at 80%'); red while a node reports rain.",
+ "note": "Viewer settings. Closure rules are the operating limits from the telescope manuals (see site_map/CONTEXT.md and code/mt_john/weather/stations/CONTEXT.md); OC uses the B&C limits. warn_fraction and moon_warn_deg are placeholders to be set by MJO. history_dir 'history' is the real record (weather from the nodes since 2024-09, written by the mjo_feeds repo; telescope nights from the archive's FITS headers). No mock data is published. cloud_close_fraction: telescopes show 'closed (cloud)' when the all-sky camera's cloud fraction (sky with opacity above 0.5) reaches it; placeholder to be set by MJO. cloud_clear_fraction / cloud_full_fraction: the weather panel's sky indicator reads Clear below the first and Full cloud at or above the second (okta scale: under 1 okta, 7 oktas or more); placeholders to be set by MJO. snow_below_c: precipitation is drawn as snow below this air temperature (deg C); 1.0 is the mean air temperature at which rain and snow are equally likely (Jennings et al. 2018, Nature Communications 9, 1148); to be checked against Mt John observations. rain_stale_after_s: the weather panel's rain chance (rain_state.json, mjo_feeds rain_risk.py, written every minute) is hidden when older than this. rain_warn_probability / rain_bad_probability: the rain badge turns orange / red at these chances of rain within 5 min (Ryan Ridden, 2026-12-03: 'Orange at 50% and red at 80%'); red while a node reports rain. telescope_order: the order of the telescope lists (Ryan Ridden, 2026-12-03: MOA-II, 1 Metre, B&C, OC); colours stay with each telescope.",
  "timezone": "Pacific/Auckland",
  "poll_seconds": 5,
  "weather_stale_after_s": 600,
@@ -39,5 +39,11 @@
  "snow_below_c": 1.0,
  "rain_stale_after_s": 300,
  "rain_warn_probability": 0.5,
- "rain_bad_probability": 0.8
+ "rain_bad_probability": 0.8,
+ "telescope_order": [
+  "moa",
+  "one_metre",
+  "bc",
+  "oc"
+ ]
 }
