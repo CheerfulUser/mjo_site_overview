@@ -8,17 +8,25 @@
   /* Mackenzie theme: colours of the place, sampled from the site imagery (upgrade_lead/site_colour_schemes): tussock
      panels, Takapo (Lake Tekapo) turquoise and Takamana (Lake Alexandrina) blue for accents, headings and edges;
      telescope and status colours checked for colour-blind separation and contrast (check_palette.py) */
-  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #214329; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; color-scheme: light; }
+  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #214329; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; --contours: url(motifs/contours_light.png); color-scheme: light; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; color-scheme: dark; }
+    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   }
-  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; color-scheme: dark; }
+  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #587c5f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
   body { position: fixed; inset: 0; }  /* iOS Safari scrolls a body wider than the screen despite overflow: hidden */
   #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }  /* labels never widen the page */
   #view { position: absolute; inset: 0; }
-  .card { position: absolute; z-index: 50; background: var(--panel); color: var(--fg); padding: 10px 12px; border-radius: 6px;
-          font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-top: 3px solid var(--card-edge); }
+  /* panels: the skyline seen from the summit (the Southern Alps about Aoraki, azimuth 240-360 deg) along the top edge and
+     Mt John's 20 m contours fading in from the corner (motifs/, upgrade_lead/site_motifs/make_motifs.py) */
+  .card { position: absolute; z-index: 50; color: var(--fg); padding: 16px 12px 10px; border-radius: 6px;
+          background: var(--contours) right -70px bottom -90px / 280px no-repeat, var(--panel);
+          font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); border: 1px solid var(--line); }
+  .card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: var(--card-edge);
+                  -webkit-mask: url(motifs/skyline.svg) 0 0 / 100% 100% no-repeat; mask: url(motifs/skyline.svg) 0 0 / 100% 100% no-repeat;
+                  border-radius: 6px 6px 0 0; pointer-events: none; }
+  #compass { background: var(--panel); }
+  #compass::before { display: none; }
   #panel { top: 12px; left: 12px; width: 340px; max-height: calc(100vh - 420px); overflow-y: auto; }
   #panel h1, #detail h2, #wind h3, th { color: var(--heading); }
   #panel h1 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -68,7 +76,7 @@
   #detail .x { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }
   .kv td:first-child { color: var(--muted); width: 120px; }
   #leftstack { position: absolute; left: 12px; bottom: 12px; z-index: 50; width: 340px; display: flex; flex-direction: column; gap: 8px; }
-  #leftstack .card { position: static; }
+  #leftstack .card { position: relative; }  /* relative, not absolute: stacked, and each holds its own skyline edge */
   #wind .top { display: flex; gap: 12px; align-items: center; }
   #wind svg { width: 84px; height: 84px; flex: none; }
   #wind .big { font-size: 20px; font-weight: 700; }
@@ -109,7 +117,7 @@
   #rslider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #rtime { flex: none; font-variant-numeric: tabular-nums; }
   #rplay { flex: none; width: 5.2em; text-align: center; }  /* the same width for Play and Pause, so the track does not move */
-  #compass { right: 14px; bottom: 14px; border-radius: 50%; border-top-width: 1px; width: 56px; height: 56px; padding: 0;
+  #compass { right: 14px; bottom: 14px; border-radius: 50%; width: 56px; height: 56px; padding: 0;
              display: grid; place-items: center; font-weight: 700; }
   #compass span { display: block; transform-origin: center; }
   #compass { cursor: pointer; pointer-events: auto; }
