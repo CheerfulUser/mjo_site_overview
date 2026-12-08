@@ -534,17 +534,20 @@ function altPlot(b, slot = 'planned slot') {   // the target's altitude through 
   const pts = [];
   for (let k = 0; k <= 60; k++) { const t = t0 + k / 60 * (t1 - t0); pts.push(`${X(t).toFixed(1)},${Y(altaz(s.ra_deg, s.dec_deg, new Date(t)).alt).toFixed(1)}`); }
   const L = sky.limits || {}, out = [];
-  const TW = [[-6, 'rgba(216,149,111,0.35)'], [-12, 'rgba(106,90,140,0.40)'], [-18, 'rgba(38,58,110,0.45)']];   // civil, nautical, astronomical
-  let seg = null;   // one band per stretch of the same twilight
-  const flush = end => { if (seg && seg.c) out.push(`<rect x="${X(seg.t).toFixed(1)}" y="${top}" width="${(X(end) - X(seg.t)).toFixed(1)}" height="${Hh - top - bot}" fill="${seg.c}"/>`); };
-  for (const [t, a] of dark) {
-    const c = a > -6 ? TW[0][1] : a > -12 ? TW[1][1] : a > -18 ? TW[2][1] : null;
-    if (!seg || seg.c !== c) { flush(t); seg = { t, c }; }
-  }
-  flush(t1);
-  if (b.start_utc && b.end_utc) {   // the planned slot
+  // the sky behind, as on the timeline: sunset colours to black when observing can begin, and back towards sunrise
+  const gid = 'ap' + Array.from(String(s.name) + slot).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  const grad = (id, cs) => `<linearGradient id="${id}">${cs.map((c, k) => `<stop offset="${k / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const H = Hh - top - bot, n0c = Math.max(t0, n0), n1c = Math.min(t1, n1);
+  out.push(`<defs>${grad(gid + 'd', TL_GLOW)}${grad(gid + 'w', [...TL_GLOW].reverse())}</defs>`,
+    `<rect x="${X(t0).toFixed(1)}" y="${top}" width="${(X(n0c) - X(t0)).toFixed(1)}" height="${H}" fill="url(#${gid}d)"/>`,
+    `<rect x="${X(n0c).toFixed(1)}" y="${top}" width="${(X(n1c) - X(n0c)).toFixed(1)}" height="${H}" fill="#000000"/>`,
+    `<rect x="${X(n1c).toFixed(1)}" y="${top}" width="${(X(t1) - X(n1c)).toFixed(1)}" height="${H}" fill="url(#${gid}w)"/>`);
+  if (b.start_utc && b.end_utc) {   // the slot (planned or observed), green to stand out from the night and the twilight
     const a = Math.max(t0, +new Date(b.start_utc)), e = Math.min(t1, +new Date(b.end_utc));
-    if (e > a) out.push(`<rect x="${X(a).toFixed(1)}" y="${top}" width="${Math.max(1.5, X(e) - X(a)).toFixed(1)}" height="${Hh - top - bot}" fill="rgba(142,99,201,0.30)"/>`);
+    if (e > a) {
+      const xa = X(a).toFixed(1), w = Math.max(2, X(e) - X(a)).toFixed(1);
+      out.push(`<rect x="${xa}" y="${top}" width="${w}" height="${H}" fill="rgba(111,220,140,0.35)" stroke="#6fdc8c" stroke-width="1.5"/>`);
+    }
   }
   for (const a of [30, 60]) out.push(`<line x1="${l}" x2="${W - r}" y1="${Y(a)}" y2="${Y(a)}" stroke="var(--line)" stroke-width="1"/><text x="${l - 3}" y="${Y(a) + 3}" text-anchor="end" font-size="12" fill="var(--muted)">${a}°</text>`);
   const lim = s.too ? L.min_alt_deg : (L.science_min_alt_deg ?? L.min_alt_deg);
@@ -562,7 +565,7 @@ function altPlot(b, slot = 'planned slot') {   // the target's altitude through 
   }
   out.push(`<rect x="${l}" y="${top}" width="${W - l - r}" height="${Hh - top - bot}" fill="none" stroke="var(--line)"/>`);
   return `<div class="plotwrap"><svg class="altplot" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Altitude of ${esc(s.name)} through the night${lim != null ? ', limit ' + lim + '°' : ''}">${out.join('')}</svg>` +
-    `<div class="status">Altitude, sunset to sunrise (local hours); <span style="color:var(--takapo)">|</span> now, <span style="color:#a98be0">▮</span> ${slot}, <span style="color:var(--bad)">- -</span> limit; twilight <span style="color:#d8956f">▮</span> civil <span style="color:#8a77b8">▮</span> nautical <span style="color:#4a62a8">▮</span> astronomical</div></div>`;
+    `<div class="status">Altitude, sunset to sunrise (local hours); <span style="color:var(--takapo)">|</span> now, <span style="color:#6fdc8c">▮</span> ${slot}, <span style="color:var(--bad)">- -</span> limit; shaded from sunset to dark and back to sunrise</div></div>`;
 }
 function setupRows(b, started, now) {
   const s = b.setup, rows = [];
@@ -987,6 +990,7 @@ function clock() {
 }
 // ---------- tonight's timeline: the observing night as science, idle or closed for the weather ----------
 const TL = { science: 'var(--takapo)', idle: '#5d6470', weather: '#d0342c' };
+const TL_GLOW = ['#f2a65e', '#c4607a', '#4a3a78', '#000000'];   // sunset to dark (reversed for sunrise), shared with the altitude plots
 const mjdMs = m => (m - 40587) * 86400e3;
 function drawTimeline() {
   const sky = disp && disp.sky;
@@ -997,9 +1001,8 @@ function drawTimeline() {
   const tn = Math.round(+nowT() / 30e3) * 30e3, f = t => Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
   const P = t => (f(t) * 100).toFixed(2) + '%', W = (a, e) => ((f(e) - f(a)) * 100).toFixed(2) + '%', hm = t => local(new Date(t)).slice(0, 5);
   // the sky behind: sunset colours fading to black when observing can begin, and back again towards sunrise
-  const glow = ['#f2a65e', '#c4607a', '#4a3a78', '#000000'];
   const grad = (id, cs) => `<linearGradient id="${id}">${cs.map((c, k) => `<stop offset="${k / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
-  const out = [`<defs>${grad('tlDusk', glow)}${grad('tlDawn', [...glow].reverse())}<clipPath id="tlClip"><rect width="100%" height="100%" rx="6"/></clipPath></defs><g clip-path="url(#tlClip)">`,
+  const out = [`<defs>${grad('tlDusk', TL_GLOW)}${grad('tlDawn', [...TL_GLOW].reverse())}<clipPath id="tlClip"><rect width="100%" height="100%" rx="6"/></clipPath></defs><g clip-path="url(#tlClip)">`,
     `<rect x="0" y="0" width="${W(t0, n0)}" height="100%" fill="url(#tlDusk)" data-tip="Dusk ${hm(t0)}–${hm(n0)}"/>`,
     `<rect x="${P(n0)}" y="0" width="${W(n0, n1)}" height="100%" fill="#000000" data-tip="Night ${hm(n0)}–${hm(n1)}"/>`,
     `<rect x="${P(n1)}" y="0" width="${W(n1, t1)}" height="100%" fill="url(#tlDawn)" data-tip="Dawn ${hm(n1)}–${hm(t1)}"/>`];
