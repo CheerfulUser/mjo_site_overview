@@ -709,7 +709,9 @@ function addBuildings(B, g, map, styles) {
 
 // ---------- telescopes ----------
 const COND_TEXT = { fault: 'Instrument fault', weather: 'Weather closure', '': 'Nominal' };
-const CLOSURE_REASONS = ['wind', 'rain', 'humidity', 'cloud'];
+// closure reasons in priority order: precipitation, then wind, humidity, and cloud last (Ryan Ridden 2026-12-09)
+const CLOSURE_REASONS = ['rain', 'snow', 'wind', 'humidity', 'cloud'];
+const byPriority = list => [...new Set(list)].sort((a, b) => CLOSURE_REASONS.indexOf(a) - CLOSURE_REASONS.indexOf(b));
 function condClass(p) {
   const c = (p.condition || p.status || '').toLowerCase();
   return c.includes('fault') ? 'fault' : c.includes('weather') ? 'weather' : '';
@@ -717,19 +719,30 @@ function condClass(p) {
 function closureReasons(p) {
   const r = p.closure_reason;
   const list = Array.isArray(r) ? r : (r ? String(r).split(/[,;/ ]+/) : []);
-  return list.map(x => x.toLowerCase()).filter(x => CLOSURE_REASONS.includes(x));
+  return byPriority(list.map(x => x.toLowerCase()).filter(x => CLOSURE_REASONS.includes(x)));
+}
+function weatherReasons(id) {   // the telescope's closure limits (config closure_rules) the current weather is beyond
+  const w = lastWx, r = cfg.closure_rules && cfg.closure_rules[id];
+  if (!w || !r || !fresh(w.updated_utc, now())) return [];
+  const out = [];
+  if (r.rain && w.rain_rate_mm_h > 0) out.push(w.temperature_c != null && w.temperature_c < (cfg.snow_below_c ?? 1.0) ? 'snow' : 'rain');
+  if ((r.wind_speed_kmh && w.wind_speed_kmh > r.wind_speed_kmh) || (r.wind_gust_kmh && w.wind_gust_kmh > r.wind_gust_kmh)) out.push('wind');
+  if (r.humidity_pct && w.humidity_pct > r.humidity_pct) out.push('humidity');
+  return out;
 }
 function condText(p) {
   const cc = condClass(p), rs = cc === 'weather' ? closureReasons(p) : [];
   return COND_TEXT[cc] + (rs.length ? ': ' + rs.join(', ') : '');
 }
-function cloudClosure(p) {
-  // The all-sky camera's cloud fraction closes a telescope that is not already closed or in fault: status 'closed (cloud)'.
-  // Without a telescope feed the closure is still shown.
-  if (!clouded) return p;
-  if (!p) return { condition: 'weather', status: 'closed', closure_reason: ['cloud'], shutter: 'closed' };
+function siteClosure(p, id) {
+  // The weather beyond the telescope's limits (rain or snow, wind, humidity) and the all-sky camera's cloud fraction close
+  // a telescope that is not already closed or in fault, the reasons in priority order (cloud last). Without a telescope
+  // feed the closure is still shown.
+  const site = [...weatherReasons(id), ...(clouded ? ['cloud'] : [])];
+  if (!site.length) return p;
+  if (!p) return { condition: 'weather', status: 'closed', closure_reason: byPriority(site), shutter: 'closed' };
   if (condClass(p) === 'fault' || /closed/i.test(p.status || '')) return p;
-  return { ...p, condition: 'weather', status: 'closed', closure_reason: [...new Set([...closureReasons(p), 'cloud'])], shutter: 'closed', current_target: null };
+  return { ...p, condition: 'weather', status: 'closed', closure_reason: byPriority([...closureReasons(p), ...site]), shutter: 'closed', current_target: null };
 }
 function addScopes() {
   const tbody = document.querySelector('#scopes tbody');
@@ -764,7 +777,7 @@ function addScopes() {
 function applyTelescopes(st) {
   lastTel = st;
   for (const [id, o] of Object.entries(scopeObjs)) {
-    const p = cloudClosure((st && st.telescopes && st.telescopes[id]) || null);
+    const p = siteClosure((st && st.telescopes && st.telescopes[id]) || null, id);
     const c = o.row.children;
     if (!p) { o.beam.visible = false; if (o.slit) o.slit.visible = false; o.row.className = ''; c[1].textContent = c[2].textContent = c[3].textContent = '–'; o.derived = {}; continue; }
     const cc = condClass(p), rs = cc === 'weather' ? closureReasons(p) : [];
@@ -813,7 +826,7 @@ function applyTelescopes(st) {
 }
 function showDetail(id) {
   selected = id;
-  const o = scopeObjs[id], p = cloudClosure((lastTel && lastTel.telescopes && lastTel.telescopes[id]) || null) || {}, d = o.derived || {};
+  const o = scopeObjs[id], p = siteClosure((lastTel && lastTel.telescopes && lastTel.telescopes[id]) || null, id) || {}, d = o.derived || {};
   $('dname').textContent = o.s.name;
   const cc = condClass(p);
   const rows = [

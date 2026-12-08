@@ -235,15 +235,16 @@ function limitState() {
     if (!stale && lvl === 'bad') bad.push(`${name.toLowerCase()} ${v.toFixed(0)} ${unit} (limit ${lim})`);
     if (!stale && lvl === 'warn' && v != null) warn.push(`${name.toLowerCase()} ${v.toFixed(0)} ${unit} (limit ${lim})`);
   };
+  // in closure priority: precipitation, then wind, then humidity (cloud is shown on the sky)
+  if (rule.rain) {
+    const rr = wx && wx.rain_rate_mm_h, snow = wx && wx.temperature_c != null && wx.temperature_c < (cfg.snow_below_c ?? 1.0);
+    const lvl = rr == null ? 'warn' : rr > 0 ? 'bad' : 'ok';
+    rows.push(['Rain', rr == null ? '–' : rr > 0 ? `${rr.toFixed(1)} mm/h${snow ? ' (snow)' : ''}` : 'none', 'closes on any rain', lvl]);
+    if (!stale && lvl === 'bad') bad.push(snow ? 'snow' : 'rain');
+  }
   check('Wind', wx && wx.wind_speed_kmh, rule.wind_speed_kmh, 'km/h');
   check('Gust', wx && wx.wind_gust_kmh, rule.wind_gust_kmh, 'km/h');
   check('Humidity', wx && wx.humidity_pct, rule.humidity_pct, '%');
-  if (rule.rain) {
-    const rr = wx && wx.rain_rate_mm_h;
-    const lvl = rr == null ? 'warn' : rr > 0 ? 'bad' : 'ok';
-    rows.push(['Rain', rr == null ? '–' : rr > 0 ? `${rr.toFixed(1)} mm/h` : 'none', 'closes on any rain', lvl]);
-    if (!stale && lvl === 'bad') bad.push('rain');
-  }
   if (stale) bad.unshift(`weather data ${wx && wx.updated_utc ? `over ${Math.round(cfg.weather_stale_after_s / 60)} min old` : 'missing'}: limits cannot be checked`);
   return { rows, bad, warn, stale, rule };
 }
