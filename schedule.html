@@ -365,6 +365,12 @@ function setupRows(b, started) {
   if (b.pointing_hms && b.covers_names && b.covers_names.length) rows.push(['Pointing centre', `<span class="exp">${esc(b.pointing_hms[0])}  ${esc(b.pointing_hms[1])}</span> <span class="status">(also covers ${esc(b.covers_names.join(', '))})</span>`]);
   if (s.magnitude != null) rows.push(['Magnitude', s.magnitude.toFixed(1)]);
   rows.push(['Exposures', expText(s)]);
+  if (started && b.exp_scale > 1.01) {   // thin cloud on the target: the scheduler lengthened the exposures to keep the S/N
+    const ex = b.exposures || [], grp = [];
+    for (const [f, t] of ex) { const g = grp.find(x => x.f === f && x.t === t); if (g) g.n++; else grp.push({ f, t, n: 1 }); }
+    rows.push(['Cloud', `<span class="warn">${b.cloud_ext_mag.toFixed(2)} mag on the target</span>: exposures ×${b.exp_scale.toFixed(1)} to keep the S/N` +
+      `<br><span class="exp">${grp.map(g => `${esc(g.f)} ${Math.round(g.t)} s × ${g.n}`).join(', ')}</span>`]);
+  }
   rows.push(['Duration', `${(s.duration_s / 60).toFixed(1)} min with readouts` + (started && s.exp_done ? ` · ${s.exp_done} of ${s.n_exp} done` : '')]);
   if (started && b.results && b.results.length) {   // the telescope's exposure results (otehiwai_po.results)
     const rs = [...b.results].sort((x, y) => x.exposure - y.exposure), ng = rs.filter(r => r.status === 'good').length;
@@ -475,7 +481,7 @@ function drawImage() {
   }
   const age = (Date.now() - new Date(sv.utc)) / 1000;
   put('skyinfo', `<b>All-sky camera</b> ${hm(sv.utc)} UTC (${agoSpan(sv.utc)} ago${age > 300 ? ', <span class="bad">stale</span>' : ''})<br>North up, east left<br>` +
-    (maskOk ? `cloud outlined where opacity ≥ ${sv.clear_opacity}${sv.cloud_fraction != null ? ` (${(100 * sv.cloud_fraction).toFixed(0)}% of the sky)` : ''}` :
+    (maskOk ? `cloud outlined beyond ${(-2.5 * Math.log10(1 - sv.clear_opacity)).toFixed(2)} mag (opacity ${sv.clear_opacity.toFixed(2)}), the limit the scheduler observes through${sv.cloud_fraction != null ? ` (${(100 * sv.cloud_fraction).toFixed(0)}% of the sky)` : ''}` :
       '<span class="warn">no cloud map (twilight or daylight)</span>') +
     `<div class="legend"><span><span style="color:var(--takapo)">○</span> current</span><span><span style="color:var(--tussock)">□</span> next</span>` +
     `<span><span class="bad">★</span> alert jumped the queue</span><span><span style="color:var(--bad)">- - -</span> horizon limit</span>` +
