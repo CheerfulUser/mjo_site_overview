@@ -261,7 +261,7 @@ function drawSky() {
       const p = pos(q.setup);
       if (!p || p.alt < -2) continue;
       const [x, y] = xy(Math.max(p.alt, 0), p.az);
-      out.push(`<polygon class="jump" points="${star(x, y, 20)}" fill="var(--sky-bad)" stroke="#000" stroke-width="2.5"><title>${esc(q.setup.name)} jumped the queue at ${hm(q.jumped_utc)} UTC</title></polygon>`);
+      out.push(`<polygon class="jump" style="animation-delay:-${Date.now() % 800}ms" points="${star(x, y, 20)}" fill="var(--sky-bad)" stroke="#000" stroke-width="2.5"><title>${esc(q.setup.name)} jumped the queue at ${hm(q.jumped_utc)} UTC</title></polygon>`);
     }
   }
   const mark = (s, kind) => {
@@ -316,6 +316,8 @@ function expText(s) {
 }
 function setupRows(b, started) {
   const s = b.setup, rows = [];
+  const tel = { moa: 'MOA', bc: 'B&C' };
+  if (s.allocation) rows.push(['Telescope', `${esc(tel[s.allocation.telescope] || s.allocation.telescope)} <span class="status">(${esc(s.allocation.reason.replace(/\bbc\b/g, 'B&C').replace(/\bmoa\b/g, 'MOA'))})</span>`]);
   rows.push(['Programme', `<b>${esc(s.programme_id)}</b> · ${esc(s.programme_name)} · priority ${esc(s.priority)}${s.too ? ' · <span class="warn">target of opportunity</span>' : ''}`]);
   rows.push(['RA, Dec (J2000)', `<span class="exp">${esc(s.ra_hms)}  ${esc(s.dec_dms)}</span>` + (s.moving ? ' <span class="status">at start</span>' : '')]);
   if (s.moving) rows.push(['Rates', `<span class="exp">RA ${s.rate_ra_arcsec_min.toFixed(2)}″/min, Dec ${s.rate_dec_arcsec_min.toFixed(2)}″/min</span> <span class="warn">moving target</span>`]);
@@ -342,7 +344,7 @@ function drawSchedule() {
   if (lim.bad.length || closeReasons.length) {
     b.className = 'bad';
     b.innerHTML = `WEATHER LIMIT: CLOSE ${esc(NAMES[TEL] || TEL)}` +
-      `<span class="sub">${esc(lim.bad.join(' · ') || closeReasons.join(' · '))}${lim.bad.length && closeReasons.length ? ' · scheduler: ' + esc(closeReasons.join(', ')) : ''}</span>`;
+      `<span class="sub">${esc(lim.bad.join(' · ') || closeReasons.join(' · '))}</span>`;
   } else if (lim.warn.length) {
     b.className = 'warn';
     b.innerHTML = `Approaching weather limit<span class="sub">${esc(lim.warn.join(' · '))}</span>`;
@@ -356,7 +358,10 @@ function drawSchedule() {
   const act = disp.action;
   $('action').textContent = act.toUpperCase();
   $('action').className = 'pill ' + (act === 'close' || act === 'abort' ? 'bad' : act === 'idle' ? 'warn' : '');
-  $('reason').textContent = [].concat(disp.reason || []).join(', ');
+  // the scheduler's reason in words; none beside CLOSE when the banner already gives the weather limits
+  const words = r => String(r).replace(/^wind_speed_kmh (\S+) > (\S+)/, 'wind $1 km/h (limit $2)').replace(/^wind_gust_kmh (\S+) > (\S+)/, 'gust $1 km/h (limit $2)')
+    .replace(/^humidity_pct (\S+) > (\S+)/, 'humidity $1 % (limit $2)').replace(/^weather state (\d+) s old/, (m, n) => `weather data ${ago(new Date(Date.now() - 1000 * n).toISOString())} old`);
+  $('reason').textContent = act === 'close' && limitState().bad.length ? '' : [].concat(disp.reason || []).map(words).join(', ');
   const stale = (Date.now() - new Date(disp.utc)) / 1000 > 120;
   $('updated').innerHTML = `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${ago(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + ago(disp.pool_built_utc) + ' ago' : '–'} · advice only, nothing here commands the telescope`;
   const { cur, nxt } = currentAndNext();
@@ -375,13 +380,20 @@ function drawSchedule() {
 
 function drawImage() {
   if (!sv) { $('skyinfo').textContent = 'No all-sky frame yet'; return; }
-  if (sv.utc !== lastImg) { $('skyimg').src = sv.image + '?t=' + encodeURIComponent(sv.utc); lastImg = sv.utc; }
-  const maskOk = sv.cloud_mask && sv.cloud_utc && (Date.now() - new Date(sv.cloud_utc)) / 1000 < 600;
-  $('cloud').hidden = !maskOk;
-  if (maskOk && sv.cloud_utc !== lastMask) {
-    const u = `url(${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)})`;
-    $('cloud').style.webkitMaskImage = u; $('cloud').style.maskImage = u; lastMask = sv.cloud_utc;
+  if (sv.utc !== lastImg) {   // preload, then swap: the shown frame stays until the next one is ready
+    lastImg = sv.utc;
+    const url = sv.image + '?t=' + encodeURIComponent(sv.utc), im = new Image();
+    im.onload = () => { $('skyimg').src = url; };
+    im.src = url;
   }
+  const maskOk = sv.cloud_mask && sv.cloud_utc && (Date.now() - new Date(sv.cloud_utc)) / 1000 < 600;
+  if (!maskOk) $('cloud').hidden = true;
+  if (maskOk && sv.cloud_utc !== lastMask) {   // the same for the cloud mask
+    lastMask = sv.cloud_utc;
+    const url = `${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)}`, im = new Image();
+    im.onload = () => { const u = `url(${url})`; $('cloud').style.webkitMaskImage = u; $('cloud').style.maskImage = u; $('cloud').hidden = false; };
+    im.src = url;
+  } else if (maskOk && $('cloud').style.maskImage) $('cloud').hidden = false;
   const age = (Date.now() - new Date(sv.utc)) / 1000;
   $('skyinfo').innerHTML = `<b>All-sky camera</b> ${hm(sv.utc)} UTC (${ago(sv.utc)} ago${age > 300 ? ', <span class="bad">stale</span>' : ''})<br>North up, east left<br>` +
     (maskOk ? `cloud outlined where opacity ≥ ${sv.clear_opacity}${sv.cloud_fraction != null ? ` (${(100 * sv.cloud_fraction).toFixed(0)}% of the sky)` : ''}` :
@@ -411,7 +423,10 @@ function draw() {
   document.title = `Schedule ${NAMES[TEL] || TEL}`;
   await poll();
   setInterval(poll, 1000 * (cfg.poll_seconds || 5));
-  setInterval(() => { $('clock').textContent = `${new Date().toISOString().slice(11, 19)} UTC · ${new Date().toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`; }, 1000);
+  setInterval(() => {   // the clock and the sky overlay every second: targets and the Moon move smoothly between polls
+    $('clock').textContent = `${new Date().toISOString().slice(11, 19)} UTC · ${new Date().toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`;
+    drawSky();
+  }, 1000);
 })();
 </script>
 </body>
