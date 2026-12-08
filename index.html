@@ -1674,7 +1674,8 @@ async function getJSON(name) {
 // dynamic schedule per telescope (config dynamic_schedule): schedule/<tel>/<date>_<tel>_schedule.json, date the local
 // date of the start of the night (the scheduler's rule: local solar time minus 12 h; the night before is tried too)
 const schedules = {};
-const nightDate = (t, back = 0) => new Date(t.getTime() + (model.summit.lon_deg / 15 - 12) * 3600e3 - back * 86400e3).toISOString().slice(0, 10);
+// a night's date: the local date of the time 13 h earlier (the scheduler's rule: a new night from 13:00 local)
+const nightDate = (t, back = 0) => new Date(t.getTime() - (13 + 24 * back) * 3600e3).toLocaleDateString('en-CA', { timeZone: cfg.timezone || 'Pacific/Auckland' });
 async function getSchedule(id) {
   for (const back of [0, 1]) {
     const d = nightDate(new Date(), back), s = await getJSON(`schedule/${id}/${d}_${id}_schedule.json`).catch(() => null);
