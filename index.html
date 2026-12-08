@@ -73,6 +73,8 @@
   .qwrap table { margin-top: 0; }
   .qwrap thead th { position: sticky; top: 0; background: var(--panel-solid); z-index: 1; }
   #detail h4 { margin: 8px 0 0; font-size: 13px; }
+  #detail h4.qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #detail h4.qhead .btn { font-weight: 400; text-decoration: none; }
   #detail h2 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; }
   #detail .x { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }
   .kv td:first-child { color: var(--muted); width: 120px; }
@@ -194,7 +196,7 @@
 </div>
 <div id="detail" class="card"><h2><span id="dname"></span><button id="dclose" class="x" title="Close">×</button></h2>
   <table class="kv"><tbody id="dstate"></tbody></table>
-  <h4>Observing queue</h4>
+  <h4 class="qhead">Observing queue <a id="dsched" class="btn" href="#" style="display:none" title="The dynamic scheduler's live schedule for this telescope: all-sky camera, targets and observer settings">Dynamic schedule</a></h4>
   <div class="qwrap"><table><thead><tr><th>Start (UTC)</th><th>Target</th><th>Filter</th><th>Exp (s)</th><th>Program</th></tr></thead>
   <tbody id="dqueue"></tbody></table></div>
   <h4>Completed observations</h4>
@@ -827,6 +829,9 @@ function showDetail(id) {
     ['Updated (UTC)', esc(lastTel && lastTel.updated_utc ? lastTel.updated_utc : 'no live feed yet')]];
   $('dstate').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
   const q = p.queue || [];
+  const ds = (cfg.dynamic_schedule || []).includes(id);
+  $('dsched').style.display = ds ? '' : 'none';
+  if (ds) $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id);
   $('dqueue').innerHTML = q.length
     ? q.map(e => `<tr><td>${esc(e.start_utc)}</td><td>${esc(e.target)}</td><td>${esc(e.filter)}</td><td>${esc(e.exposure_s)}</td><td>${esc(e.program)}</td></tr>`).join('')
     : '<tr><td colspan="5">No queue received</td></tr>';

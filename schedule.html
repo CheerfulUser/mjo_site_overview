@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynamic Schedule</title>
+<style>
+  /* Mackenzie theme, as index.html: tussock panels, Takapo turquoise and Takamana blue accents */
+  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --contours: url(motifs/contours_light.png); --takapo: #308493; --tussock: #8c6c1f; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
+  /* markers on the camera image (always a night sky): the bright Takapo and tussock of the dark theme */
+  :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; font-size: 13px; }
+  body { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(380px, 34vw); height: 100vh; }
+  #banner { grid-column: 1 / -1; display: none; padding: 10px 16px; font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 0.01em; }
+  #banner.bad { display: block; background: #b3261e; animation: pulse 1.6s ease-in-out infinite; }
+  #banner.warn { display: block; background: #a86a00; }
+  #banner .sub { display: block; font-size: 14px; font-weight: 600; margin-top: 2px; }
+  @keyframes pulse { 50% { background: #7a1210; } }
+  @media (prefers-reduced-motion: reduce) { #banner.bad { animation: none; } }
+  #left { display: flex; align-items: center; justify-content: center; padding: 12px; min-width: 0; min-height: 0; }
+  #sky { position: relative; width: min(100%, calc(100vh - 24px - var(--banner-h, 0px))); aspect-ratio: 1; border-radius: 50%;
+         box-shadow: 0 0 0 3px var(--line); background: #05070a; }
+  #sky.limit { box-shadow: 0 0 0 6px #b3261e; }
+  #sky img, #cloud, #sky svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
+  #cloud { background: var(--sky-warn); -webkit-mask: url(clouds/sky_cloud.png) 0 0 / 100% 100%; mask: url(clouds/sky_cloud.png) 0 0 / 100% 100%; }
+  #sky svg { overflow: visible; }
+  .jump { animation: blink 0.8s steps(1, end) infinite; }
+  @keyframes blink { 50% { opacity: 0.15; } }
+  @media (prefers-reduced-motion: reduce) { .jump { animation: none; } }
+  .jumptxt { color: var(--bad); font-weight: 700; }
+  #sky svg text { font-family: system-ui, sans-serif; paint-order: stroke; stroke: rgba(0,0,0,0.85); stroke-width: 5px; }
+  #windbox { position: absolute; left: 12px; top: 12px; z-index: 2; padding: 8px 12px; border-radius: 6px; background: var(--panel);
+             border: 1px solid var(--line); border-top: 3px solid var(--card-edge); box-shadow: 0 1px 4px rgba(0,0,0,0.25); }
+  #windbox .v { font-size: 24px; font-weight: 700; }
+  #windbox.warn { border-color: var(--warn); } #windbox.bad { border-color: var(--bad); border-width: 3px; }
+  #windbox.bad .v { color: var(--bad); } #windbox.warn .v { color: var(--warn); }
+  #left { position: relative; }
+  #skyinfo { position: absolute; left: 0; bottom: -2px; transform: translateY(100%); color: var(--muted); font-size: 12px; white-space: nowrap; }
+  #right { overflow-y: auto; padding: 12px 12px 16px 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .card { color: var(--fg); padding: 10px 12px; border-radius: 6px; background: var(--contours) right -70px bottom -90px / 280px no-repeat, var(--panel);
+          box-shadow: 0 1px 4px rgba(0,0,0,0.25); border: 1px solid var(--line); border-top: 3px solid var(--card-edge); }
+  h1 { font-size: 16px; margin: 0; color: var(--heading); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .btn { background: none; border: 1px solid var(--btn-line); color: var(--fg); border-radius: 4px; font-size: 12px; padding: 2px 8px; cursor: pointer; text-decoration: none; }
+  .status { color: var(--muted); font-size: 12px; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .ok { color: var(--fg); }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 2px 4px; text-align: left; vertical-align: top; }
+  th { font-weight: 500; color: var(--heading); }
+  .kv td:first-child { color: var(--muted); width: 128px; }
+  .target { font-size: 22px; font-weight: 700; margin: 2px 0 6px; overflow-wrap: anywhere; }
+  .big .kv { font-size: 14px; }
+  .big .kv td { padding: 3px 4px; }
+  #cur { border-top-color: var(--takapo); }
+  #nxt { border-top-color: var(--tussock); }
+  .mark { width: 16px; height: 16px; flex: none; }
+  .exp { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #rest td, #rest th { font-size: 12px; font-variant-numeric: tabular-nums; }
+  #rest td:nth-child(1), #rest td:nth-child(3), #rest td:nth-child(4), #rest td:nth-child(5) { white-space: nowrap; }
+  #rest tbody tr:nth-child(odd) { background: var(--hover); }
+  .lim td:first-child { color: var(--muted); width: 90px; }
+  .lim td:nth-child(3) { color: var(--muted); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 700; font-size: 12px; border: 1px solid currentColor; }
+  @media (max-width: 900px) {
+    body { display: block; height: auto; }
+    #left { padding: 12px 16px; }
+    #sky { width: 100%; }
+    #right { padding: 24px 16px 16px; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div id="banner"></div>
+<div id="left"><div id="windbox"><div class="status">Wind</div><div class="v" id="windv">–</div><div id="windd" class="status"></div></div><div id="sky">
+  <img id="skyimg" alt="All-sky camera, north up, east left">
+  <div id="cloud" hidden></div>
+  <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
+  <div id="skyinfo"></div>
+</div></div>
+<div id="right">
+  <div class="card">
+    <h1><span id="title">Dynamic schedule</span><span><a class="btn" href="./">Site monitor</a> <button id="theme" class="btn" title="Colour theme">Auto</button></span></h1>
+    <div class="status" id="clock"></div>
+    <div style="margin-top:6px"><span id="action" class="pill">–</span> <span id="reason" class="status"></span></div>
+    <table class="lim" style="margin-top:6px"><tbody id="limits"></tbody></table>
+    <div class="status" id="updated"></div>
+  </div>
+  <div class="card big" id="cur"><h2><svg class="mark" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>Current target</h2><div id="curbody"></div></div>
+  <div class="card big" id="nxt"><h2><svg class="mark" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--tussock)" stroke-width="2.5"/></svg>Next target</h2><div id="nxtbody"></div></div>
+  <div class="card"><h2>Remaining tonight</h2>
+    <table id="rest"><thead><tr><th>Start (UTC)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody></tbody></table>
+    <div class="status" id="restnote"></div></div>
+  <div class="card"><h2>Programme IDs (test)</h2><table><tbody id="progs"></tbody></table></div>
+</div>
+<script src="vendor/astronomy.browser.min.js"></script>
+<script>
+// Dynamic schedule for one telescope (?tel=moa|bc): the all-sky camera (clouds/sky_view.*, mjo_feeds sky_view.py; zenith at
+// the centre, radius linear in zenith distance, north up, east left) with the cloud boundaries, the Moon's exclusion
+// zone, the altitude limits, the wind, the current (Takapo circle) and next (tussock square) targets and any alert or
+// target of opportunity that jumped the queue (blinking red star); and the
+// scheduler's advice (schedule/dispatch_<tel>.json, otehiwai_po run.py). Everything is polled every config poll_seconds.
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const TEL = params.get('tel') || 'moa';
+const T0 = params.get('time') ? new Date(params.get('time')) : null;   // development: draw the sky at this time
+const nowT = () => T0 || new Date();
+const NAMES = { moa: 'MOA-II 1.8 m', bc: 'B&C 0.6 m', one_metre: 'One Metre', oc: 'OC 0.6 m' };
+const CARD = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+let cfg = { poll_seconds: 5, weather_stale_after_s: 600, warn_fraction: 0.8, timezone: 'Pacific/Auckland', closure_rules: {} };
+let observer = null, disp = null, wx = null, sv = null, lastImg = null, lastMask = null;
+
+function esc(v) { return String(v ?? '–').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])); }
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  return s < 120 ? `${s.toFixed(0)} s` : s < 7200 ? `${(s / 60).toFixed(0)} min` : `${(s / 3600).toFixed(1)} h`;
+}
+const hm = iso => iso ? iso.slice(11, 16) : '–';
+const local = d => d.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour: '2-digit', minute: '2-digit', hour12: false });
+async function getJSON(path) {
+  try { const r = await fetch(path + (path.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' }); return r.ok ? await r.json() : null; }
+  catch (e) { return null; }
+}
+
+// ---------- theme (shared with the site monitor) ----------
+const THEMES = ['auto', 'light', 'dark'];
+let theme = 'auto';
+try { theme = localStorage.getItem('mjo3d-theme') || 'auto'; } catch (e) { /* storage unavailable */ }
+if (params.get('theme')) theme = params.get('theme');
+function applyTheme() {
+  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  $('theme').textContent = theme[0].toUpperCase() + theme.slice(1);
+}
+$('theme').onclick = () => {
+  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  try { localStorage.setItem('mjo3d-theme', theme); } catch (e) { /* storage unavailable */ }
+  applyTheme();
+};
+applyTheme();
+
+// ---------- sky geometry: the view's alt/az to SVG coordinates (1000 x 1000, horizon radius 500) ----------
+function xy(alt, az) {
+  const r = (90 - alt) / 90 * 500, a = az * Math.PI / 180;
+  return [500 - r * Math.sin(a), 500 - r * Math.cos(a)];
+}
+function circlePts(alt0, az0, rad) {   // small circle of angular radius rad about (alt0, az0)
+  const d = Math.PI / 180, p = [];
+  const la = alt0 * d, lo = az0 * d, r = rad * d;
+  for (let b = 0; b <= 360; b += 3) {
+    const bb = b * d;
+    const la2 = Math.asin(Math.sin(la) * Math.cos(r) + Math.cos(la) * Math.sin(r) * Math.cos(bb));
+    const lo2 = lo + Math.atan2(Math.sin(bb) * Math.sin(r) * Math.cos(la), Math.cos(r) - Math.sin(la) * Math.sin(la2));
+    p.push(xy(la2 / d, lo2 / d).map(v => v.toFixed(1)).join(','));
+  }
+  return p.join(' ');
+}
+function altaz(ra, dec, t) {   // J2000 RA/Dec (deg) to alt/az now (no refraction), as the site monitor
+  const at = Astronomy.MakeTime(t), rot = Astronomy.Rotation_EQJ_HOR(at, observer);
+  const h = Astronomy.HorizonFromVector(Astronomy.RotateVector(rot, Astronomy.VectorFromSphere({ lat: dec, lon: ra, dist: 1 }, at)), '');
+  return { alt: h.lat, az: h.lon };
+}
+function moonNow(t) {
+  const eq = Astronomy.Equator(Astronomy.Body.Moon, t, observer, true, true);
+  const h = Astronomy.Horizon(t, observer, eq.ra, eq.dec, 'normal');
+  return { alt: h.altitude, az: h.azimuth, illum: Astronomy.Illumination(Astronomy.Body.Moon, t).phase_fraction };
+}
+
+// ---------- weather limits (config.json closure_rules for this telescope, as the site monitor) ----------
+function limitState() {
+  const rule = cfg.closure_rules[TEL] || (disp && disp.sky && disp.sky.limits.closure) || {};
+  const f = cfg.warn_fraction || 0.8, rows = [], bad = [], warn = [];
+  const stale = !wx || !wx.updated_utc || (Date.now() - new Date(wx.updated_utc)) / 1000 > cfg.weather_stale_after_s;
+  const check = (name, v, lim, unit) => {
+    if (lim == null) return;
+    const lvl = v == null ? 'warn' : v >= lim ? 'bad' : v >= f * lim ? 'warn' : 'ok';
+    rows.push([name, v == null ? '–' : `${v.toFixed(0)} ${unit}`, `limit ${lim} ${unit}`, lvl]);
+    if (!stale && lvl === 'bad') bad.push(`${name.toLowerCase()} ${v.toFixed(0)} ${unit} (limit ${lim})`);
+    if (!stale && lvl === 'warn' && v != null) warn.push(`${name.toLowerCase()} ${v.toFixed(0)} ${unit} (limit ${lim})`);
+  };
+  check('Wind', wx && wx.wind_speed_kmh, rule.wind_speed_kmh, 'km/h');
+  check('Gust', wx && wx.wind_gust_kmh, rule.wind_gust_kmh, 'km/h');
+  check('Humidity', wx && wx.humidity_pct, rule.humidity_pct, '%');
+  if (rule.rain) {
+    const rr = wx && wx.rain_rate_mm_h;
+    const lvl = rr == null ? 'warn' : rr > 0 ? 'bad' : 'ok';
+    rows.push(['Rain', rr == null ? '–' : rr > 0 ? `${rr.toFixed(1)} mm/h` : 'none', 'closes on any rain', lvl]);
+    if (!stale && lvl === 'bad') bad.push('rain');
+  }
+  if (stale) bad.unshift(`weather data ${wx && wx.updated_utc ? ago(wx.updated_utc) + ' old' : 'missing'}: limits cannot be checked`);
+  return { rows, bad, warn, stale, rule };
+}
+
+// ---------- drawing ----------
+function drawSky() {
+  const t = nowT(), L = (disp && disp.sky && disp.sky.limits) || {}, out = [];
+  const lim = limitState();
+  // altitude limits
+  const ring = (alt, cls, txt, dash) => {
+    const [, y] = xy(alt, 0), r = 500 - y;
+    out.push(`<circle cx="500" cy="500" r="${r.toFixed(1)}" fill="none" stroke="${cls}" stroke-width="3" stroke-dasharray="${dash}" opacity="0.9"/>`);
+    out.push(`<text x="500" y="${(y + 26).toFixed(0)}" text-anchor="middle" font-size="22" fill="${cls}">${txt}</text>`);
+  };
+  if (L.min_alt_deg != null) {   // below the limit shaded
+    const [, y] = xy(L.min_alt_deg, 0);
+    out.push(`<path d="M0,500 A500,500 0 1,0 1000,500 A500,500 0 1,0 0,500 Z M${(500 - (500 - y)).toFixed(1)},500 A${(500 - y).toFixed(1)},${(500 - y).toFixed(1)} 0 1,1 ${(500 + (500 - y)).toFixed(1)},500 A${(500 - y).toFixed(1)},${(500 - y).toFixed(1)} 0 1,1 ${(500 - (500 - y)).toFixed(1)},500 Z" fill="rgba(0,0,0,0.45)" fill-rule="evenodd"/>`);
+    ring(L.min_alt_deg, 'var(--sky-bad)', `Horizon limit ${L.min_alt_deg}°`, '14 8');
+  }
+  if (L.science_min_alt_deg != null) ring(L.science_min_alt_deg, '#cfc6ad', `Science limit ${L.science_min_alt_deg}° (alerts may go lower)`, '4 8');
+  // cardinal points
+  for (const [k, az] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) {
+    const [x, y] = xy(3.5, az);
+    out.push(`<text x="${x.toFixed(0)}" y="${(y + 10).toFixed(0)}" text-anchor="middle" font-size="30" font-weight="700" fill="#f1ebda">${k}</text>`);
+  }
+  // Moon and its exclusion zone
+  if (observer) {
+    const m = moonNow(t);
+    if (m.alt > -5) {
+      if (L.min_moon_deg) {
+        out.push(`<polygon points="${circlePts(m.alt, m.az, L.min_moon_deg)}" fill="rgba(232,228,214,0.10)" stroke="#e8e4d6" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round" clip-path="url(#horizon)"/>`);
+      }
+      const [mx, my] = xy(m.alt, m.az);
+      out.push(`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="14" fill="#f4f1e6" stroke="#000" stroke-width="2"/>`);
+      out.push(`<text x="${mx.toFixed(0)}" y="${(my + 40).toFixed(0)}" text-anchor="middle" font-size="20" fill="#f4f1e6">Moon ${(100 * m.illum).toFixed(0)}%</text>`);
+    }
+  }
+  // targets: the rest small, then next (tussock square) and current (Takapo circle) on top
+  const blocks = currentAndNext();
+  const pos = s => s ? altaz(s.ra_deg, s.dec_deg, t) : null;
+  if (disp && observer) {
+    for (const q of (disp.queue || []).slice(blocks.cur ? 1 : 2, 40)) {
+      const p = pos(q.setup);
+      if (!p || p.alt < 0) continue;
+      const [x, y] = xy(p.alt, p.az);
+      out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="rgba(241,235,218,0.55)" stroke="#000" stroke-width="1"><title>${esc(q.setup.name)} ${hm(q.start_utc)} UTC</title></circle>`);
+    }
+  }
+  // alerts and targets of opportunity that jumped the queue (runner jumped_utc): a blinking red star
+  const star = (x, y, R) => {
+    const p = [];
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 ? R * 0.42 : R, a = Math.PI * k / 5 - Math.PI / 2;
+      p.push(`${(x + r * Math.cos(a)).toFixed(1)},${(y + r * Math.sin(a)).toFixed(1)}`);
+    }
+    return p.join(' ');
+  };
+  if (disp && observer) {
+    const jumped = [].concat(disp.block && disp.block.jumped_utc ? [disp.block] : [], (disp.queue || []).filter(q => q.jumped_utc));
+    for (const q of jumped) {
+      const p = pos(q.setup);
+      if (!p || p.alt < -2) continue;
+      const [x, y] = xy(Math.max(p.alt, 0), p.az);
+      out.push(`<polygon class="jump" points="${star(x, y, 20)}" fill="var(--sky-bad)" stroke="#000" stroke-width="2.5"><title>${esc(q.setup.name)} jumped the queue at ${hm(q.jumped_utc)} UTC</title></polygon>`);
+    }
+  }
+  const mark = (s, kind) => {
+    const p = pos(s);
+    if (!p || p.alt < -2) return;
+    const [x, y] = xy(Math.max(p.alt, 0), p.az);
+    const col = kind === 'cur' ? 'var(--sky-takapo)' : 'var(--sky-tussock)';
+    if (kind === 'cur') {
+      out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="26" fill="none" stroke="#000" stroke-width="10" opacity="0.6"/>`);
+      out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="26" fill="none" stroke="${col}" stroke-width="6"/>`);
+    } else {
+      out.push(`<rect x="${(x - 22).toFixed(1)}" y="${(y - 22).toFixed(1)}" width="44" height="44" fill="none" stroke="#000" stroke-width="10" opacity="0.6"/>`);
+      out.push(`<rect x="${(x - 22).toFixed(1)}" y="${(y - 22).toFixed(1)}" width="44" height="44" fill="none" stroke="${col}" stroke-width="6"/>`);
+    }
+    const right = x < 760;
+    out.push(`<text x="${(x + (right ? 36 : -36)).toFixed(0)}" y="${(y + 8).toFixed(0)}" text-anchor="${right ? 'start' : 'end'}" font-size="26" font-weight="700" fill="${col}">${esc(s.name)}</text>`);
+  };
+  if (blocks.nxt) mark(blocks.nxt.setup, 'nxt');
+  if (blocks.cur) mark(blocks.cur.setup, 'cur');
+  // wind: an arrow from the edge at the direction it blows from, toward the centre
+  if (wx && wx.wind_speed_kmh != null && wx.wind_dir_deg != null) {
+    const lvl = lim.stale ? 'warn' : lim.rows.filter(r => r[0] === 'Wind' || r[0] === 'Gust').reduce((a, r) => r[3] === 'bad' ? 'bad' : (a === 'bad' ? a : r[3] === 'warn' ? 'warn' : a), 'ok');
+    const col = lvl === 'bad' ? 'var(--sky-bad)' : lvl === 'warn' ? 'var(--sky-warn)' : 'var(--sky-wind)';
+    const [x0, y0] = xy(1, wx.wind_dir_deg), [x1, y1] = xy(17, wx.wind_dir_deg);
+    const a = Math.atan2(y1 - y0, x1 - x0), hl = 26;
+    const hx = x1 - hl * Math.cos(a - 0.45), hy = y1 - hl * Math.sin(a - 0.45), kx = x1 - hl * Math.cos(a + 0.45), ky = y1 - hl * Math.sin(a + 0.45);
+    for (const [c, w] of [['#000', 14], [col, 7]]) {
+      out.push(`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`);
+      out.push(`<polyline points="${hx.toFixed(1)},${hy.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)} ${kx.toFixed(1)},${ky.toFixed(1)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    }
+    const gust = wx.wind_gust_kmh != null ? `, gust ${wx.wind_gust_kmh.toFixed(0)}` : '';
+    $('windv').textContent = `${wx.wind_speed_kmh.toFixed(0)} km/h${gust}`;
+    $('windd').textContent = `from ${CARD[Math.round(wx.wind_dir_deg / 22.5) % 16]} (${wx.wind_dir_deg.toFixed(0)}°)` +
+      (lim.rule.wind_speed_kmh != null ? ` · limit ${lim.rule.wind_speed_kmh}${lim.rule.wind_gust_kmh != null ? ', gust ' + lim.rule.wind_gust_kmh : ''} km/h` : '') + (lim.stale ? ' · stale' : '');
+    $('windbox').className = lvl === 'ok' ? '' : lvl;
+  } else {
+    $('windv').textContent = 'no data'; $('windd').textContent = ''; $('windbox').className = 'warn';
+  }
+  $('ov').innerHTML = `<defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>` + out.join('');
+  $('sky').classList.toggle('limit', lim.bad.length > 0 || (disp && disp.action === 'close'));
+}
+
+function currentAndNext() {
+  if (!disp) return {};
+  const q = disp.queue || [];
+  return disp.block ? { cur: { ...disp.block, setup: disp.block.setup }, nxt: q[0] } : { cur: null, nxt: q[0] };
+}
+
+function expText(s) {
+  return (s.exposures || []).map(e => `<span class="exp">${esc(e.filter)} ${esc(e.exptime)} s × ${esc(e.count)}</span>` +
+    (e.snr != null ? ` <span class="status">S/N ${e.snr.toFixed(1)} (target ${e.snr_target})</span>` : '')).join('<br>');
+}
+function setupRows(b, started) {
+  const s = b.setup, rows = [];
+  rows.push(['Programme', `<b>${esc(s.programme_id)}</b> · ${esc(s.programme_name)} · priority ${esc(s.priority)}${s.too ? ' · <span class="warn">target of opportunity</span>' : ''}`]);
+  rows.push(['RA, Dec (J2000)', `<span class="exp">${esc(s.ra_hms)}  ${esc(s.dec_dms)}</span>` + (s.moving ? ' <span class="status">at start</span>' : '')]);
+  if (s.moving) rows.push(['Rates', `<span class="exp">RA ${s.rate_ra_arcsec_min.toFixed(2)}″/min, Dec ${s.rate_dec_arcsec_min.toFixed(2)}″/min</span> <span class="warn">moving target</span>`]);
+  if (b.pointing_hms && b.covers_names && b.covers_names.length) rows.push(['Pointing centre', `<span class="exp">${esc(b.pointing_hms[0])}  ${esc(b.pointing_hms[1])}</span> <span class="status">(also covers ${esc(b.covers_names.join(', '))})</span>`]);
+  if (s.magnitude != null) rows.push(['Magnitude', s.magnitude.toFixed(1)]);
+  rows.push(['Exposures', expText(s)]);
+  rows.push(['Duration', `${(s.duration_s / 60).toFixed(1)} min with readouts` + (started && s.exp_done ? ` · ${s.exp_done} of ${s.n_exp} done` : '')]);
+  rows.push([started ? 'Start–end' : 'Planned start', started ? `${hm(b.start_utc)}–${hm(b.end_utc)} UTC (${local(new Date(b.start_utc))}–${local(new Date(b.end_utc))} local)` : `${hm(b.start_utc)} UTC (${local(new Date(b.start_utc))} local)`]);
+  rows.push(['Alt, Az, airmass', `${s.alt_deg.toFixed(0)}°, ${s.az_deg.toFixed(0)}°, ${s.airmass != null ? s.airmass.toFixed(2) : '–'}` + (started ? '' : ' <span class="status">at start</span>')]);
+  rows.push(['Moon distance', `${s.moon_sep_deg.toFixed(0)}°`]);
+  if (s.window_end_utc) rows.push(['Window ends', `${s.window_end_utc.replace('T', ' ').slice(0, 16)} UTC` + (s.last_night ? ' <span class="warn">· last night</span>' : '')]);
+  if (s.visits_left > 1 || s.cadence_s) rows.push(['Visits', `${s.visits_left} left` + (s.cadence_s ? `, every ${(s.cadence_s / 60).toFixed(0)} min` : '')]);
+  const jump = b.jumped_utc ? ` <span class="jumptxt jump" title="Jumped the queue">★ jumped the queue ${hm(b.jumped_utc)} UTC</span>` : '';
+  return `<div class="target">${esc(s.name)}${jump}</div><table class="kv"><tbody>` + rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('') + '</tbody></table>';
+}
+
+function drawSchedule() {
+  const lim = limitState();
+  $('limits').innerHTML = lim.rows.map(([n, v, l, lvl]) => `<tr><td>${n}</td><td class="${lvl === 'ok' ? 'ok' : lvl}">${v}</td><td>${l}</td></tr>`).join('') +
+    `<tr><td>Weather</td><td class="${lim.stale ? 'bad' : 'ok'}">${wx && wx.updated_utc ? 'updated ' + ago(wx.updated_utc) + ' ago' : 'no data'}</td><td>${esc(lim.rule.source || '')}</td></tr>`;
+  // banner: weather limits first, then any other reason the scheduler closes
+  const b = $('banner');
+  const closeReasons = disp && disp.action === 'close' ? [].concat(disp.reason || []) : [];
+  if (lim.bad.length || closeReasons.length) {
+    b.className = 'bad';
+    b.innerHTML = `WEATHER LIMIT: CLOSE ${esc(NAMES[TEL] || TEL)}` +
+      `<span class="sub">${esc(lim.bad.join(' · ') || closeReasons.join(' · '))}${lim.bad.length && closeReasons.length ? ' · scheduler: ' + esc(closeReasons.join(', ')) : ''}</span>`;
+  } else if (lim.warn.length) {
+    b.className = 'warn';
+    b.innerHTML = `Approaching weather limit<span class="sub">${esc(lim.warn.join(' · '))}</span>`;
+  } else { b.className = ''; b.innerHTML = ''; }
+  document.documentElement.style.setProperty('--banner-h', b.offsetHeight + 'px');
+  if (!disp) {
+    $('action').textContent = 'no schedule';
+    $('reason').textContent = 'schedule/dispatch_' + TEL + '.json not found';
+    return;
+  }
+  const act = disp.action;
+  $('action').textContent = act.toUpperCase();
+  $('action').className = 'pill ' + (act === 'close' || act === 'abort' ? 'bad' : act === 'idle' ? 'warn' : '');
+  $('reason').textContent = [].concat(disp.reason || []).join(', ');
+  const stale = (Date.now() - new Date(disp.utc)) / 1000 > 120;
+  $('updated').innerHTML = `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${ago(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + ago(disp.pool_built_utc) + ' ago' : '–'} · advice only, nothing here commands the telescope`;
+  const { cur, nxt } = currentAndNext();
+  $('curbody').innerHTML = cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).join(', ')) : ''}</div>`;
+  $('nxtbody').innerHTML = nxt ? setupRows(nxt, false) : '<div class="status">Nothing more planned tonight</div>';
+  const rest = (disp.queue || []).slice(1);
+  $('rest').tBodies[0].innerHTML = rest.length ? rest.map(q => {
+    const s = q.setup;
+    return `<tr><td>${hm(q.start_utc)}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
+      `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>`;
+  }).join('') : '<tr><td colspan="7">None</td></tr>';
+  $('restnote').textContent = 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests.';
+  $('progs').innerHTML = Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
+    .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join('');
+}
+
+function drawImage() {
+  if (!sv) { $('skyinfo').textContent = 'No all-sky frame yet'; return; }
+  if (sv.utc !== lastImg) { $('skyimg').src = sv.image + '?t=' + encodeURIComponent(sv.utc); lastImg = sv.utc; }
+  const maskOk = sv.cloud_mask && sv.cloud_utc && (Date.now() - new Date(sv.cloud_utc)) / 1000 < 600;
+  $('cloud').hidden = !maskOk;
+  if (maskOk && sv.cloud_utc !== lastMask) {
+    const u = `url(${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)})`;
+    $('cloud').style.webkitMaskImage = u; $('cloud').style.maskImage = u; lastMask = sv.cloud_utc;
+  }
+  const age = (Date.now() - new Date(sv.utc)) / 1000;
+  $('skyinfo').innerHTML = `All-sky camera ${hm(sv.utc)} UTC (${ago(sv.utc)} ago${age > 300 ? ', <span class="bad">stale</span>' : ''}) · north up, east left · ` +
+    (maskOk ? `cloud outlined where opacity ≥ ${sv.clear_opacity}${sv.cloud_fraction != null ? ` (${(100 * sv.cloud_fraction).toFixed(0)}% of the sky)` : ''}` :
+      '<span class="warn">no cloud map (twilight or daylight)</span>') +
+    `<br><span style="color:var(--takapo)">○</span> current · <span style="color:var(--tussock)">□</span> next · <span class="bad">★</span> alert jumped the queue · ` +
+    `<span style="color:var(--bad)">- - -</span> horizon limit · <span>· · ·</span> Moon zone${disp && disp.sky && disp.sky.limits.min_moon_deg ? ' (' + disp.sky.limits.min_moon_deg + '°)' : ''} · <span style="color:var(--warn)">▢</span> cloud · grey dots: later targets`;
+}
+
+async function poll() {
+  [disp, wx, sv] = await Promise.all([getJSON(`schedule/dispatch_${TEL}.json`), getJSON('weather_state.json'), getJSON('clouds/sky_view.json')]);
+  draw();
+}
+function draw() {
+  const t = new Date();
+  $('clock').textContent = `${t.toISOString().slice(11, 19)} UTC · ${t.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`;
+  drawSchedule(); drawImage(); drawSky();
+}
+
+(async () => {
+  const c = await getJSON('config.json');
+  if (c) cfg = { ...cfg, ...c };
+  const m = await getJSON('model.json');
+  if (m && m.summit) observer = new Astronomy.Observer(m.summit.lat_deg, m.summit.lon_deg, m.summit.ground_m_asl);
+  $('title').textContent = `${NAMES[TEL] || TEL}: dynamic schedule (test)`;
+  document.title = `Schedule ${NAMES[TEL] || TEL}`;
+  await poll();
+  setInterval(poll, 1000 * (cfg.poll_seconds || 5));
+  setInterval(() => { $('clock').textContent = `${new Date().toISOString().slice(11, 19)} UTC · ${new Date().toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`; }, 1000);
+})();
+</script>
+</body>
+</html>

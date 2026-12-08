@@ -7,3 +7,7 @@ clouds/nights/*
 !clouds/nights/2026-11-27/
 history_mock/
 rain_state.json
+schedule/
+clouds/sky_view.jpg
+clouds/sky_view.json
+clouds/sky_cloud.png
