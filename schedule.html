@@ -586,7 +586,7 @@ async function resolveTarget(q) {
   // bright stars: Bayer ('alpha Car', 'alp car', 'α car', 'alp1 cen'), Flamsteed ('21 and'), 'HR 2326'
   if (!starNames) { const d = await getJSON('sky/star_names.json'); starNames = d ? d.stars : []; }
   const key = n.replace(/^([a-zα-ω]+)(\d?)\s+/, (m, g, d) => (GREEK[g] || g) + d + ' ').replace(/^hr\s*/, 'hr ');
-  const star = starNames.find(x => x[4].includes(key));
+  const star = starNames.find(x => x[4].includes(key) || x[4].includes(n));
   if (star) return { name: star[0].replace(/\s+/g, ' '), where: `bright star, V ${star[3]}`, ra: star[1], dec: star[2] };
   // named objects from SIMBAD ('fornax a', 'canopus', 'large magellanic cloud', 'pleiades')
   if (!simbadNames) { const d = await getJSON('sky/simbad_names.json'); simbadNames = d ? d.objects : []; }
@@ -599,6 +599,13 @@ async function resolveTarget(q) {
   // last: SIMBAD through the CDS name resolver (Sesame); the web server's content policy blocks it until it allows CDS
   return await sesame(q);
 }
+function tidySimbad(x) {   // '* alf Cen' -> 'α Cen', 'V* eta Car' -> 'η Car', 'NAME Fornax A' -> 'Fornax A'
+  const G = { alf: 'α', bet: 'β', gam: 'γ', del: 'δ', eps: 'ε', zet: 'ζ', eta: 'η', tet: 'θ', iot: 'ι', kap: 'κ', lam: 'λ', 'mu.': 'μ',
+    'nu.': 'ν', ksi: 'ξ', omi: 'ο', 'pi.': 'π', rho: 'ρ', sig: 'σ', tau: 'τ', ups: 'υ', phi: 'φ', chi: 'χ', psi: 'ψ', ome: 'ω' };
+  const sup = d => String(+d).replace(/\d/g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]);
+  return x.replace(/\s+/g, ' ').trim().replace(/^(NAME|\*\*|\*|V\*) /, '')
+    .replace(/\b(alf|bet|gam|del|eps|zet|eta|tet|iot|kap|lam|mu\.|nu\.|ksi|omi|pi\.|rho|sig|tau|ups|phi|chi|psi|ome)(\d{0,2})(?= )/g, (m, g, d) => G[g] + (d ? sup(d) : ''));
+}
 async function sesame(q) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
   try {
@@ -606,7 +613,7 @@ async function sesame(q) {
     const x = new DOMParser().parseFromString(await r.text(), 'text/xml');
     const ra = x.querySelector('jradeg'), dec = x.querySelector('jdedeg'), on = x.querySelector('oname');
     if (!ra || !dec) return null;
-    return { name: on ? on.textContent.replace(/\s+/g, ' ').trim() : q.trim(), where: 'SIMBAD', ra: +ra.textContent, dec: +dec.textContent };
+    return { name: on ? tidySimbad(on.textContent) : q.trim(), where: 'SIMBAD', ra: +ra.textContent, dec: +dec.textContent };
   } catch (e) {
     return null;   // blocked by the web server's content policy (or offline): not found
   } finally { clearTimeout(timer); }
