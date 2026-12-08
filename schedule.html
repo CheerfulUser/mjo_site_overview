@@ -12,7 +12,7 @@
   }
   :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
   /* markers on the camera image (always a night sky): the bright Takapo and tussock of the dark theme */
-  :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; --sky-purple: #a98be0; }
+  :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; --sky-purple: #a98be0; --sky-lsst: #e5b8ff; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; font-size: 13px; }
   body { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(380px, 34vw); height: 100vh; }
   #banner { grid-column: 1 / -1; display: none; padding: 10px 16px; font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 0.01em; }
@@ -106,7 +106,7 @@
   <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
   <canvas id="cloudc" width="1024" height="1024"></canvas>
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
-    <g id="gLim"></g><g id="gMoon"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
+    <g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
 </div><div id="skyinfo"></div>
   <div id="findbox"><form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Find target" aria-label="Find on the sky">
     <button class="btn" type="submit">Find</button><button class="btn" type="button" id="findclear" title="Clear the marker">×</button></form>
@@ -263,6 +263,17 @@ function drawSky() {
     }
   }
   put('gMoon', out.join('')); out = [];
+  if (lsstOn && lsst && observer) {   // the fields LSST just observed: newest brightest
+    const now = Date.now(), win = 1000 * 3600 * (lsst.window_h || 18);
+    for (const v of lsst.visits) {
+      const pts = v.outline.map(([ra, dec]) => altaz(ra, dec, t));
+      if (!pts.some(p => p.alt > 0)) continue;
+      const age = Math.min(1, Math.max(0, (now - new Date(v.obs_utc)) / win));
+      const d = pts.map(p => xy(Math.max(p.alt, -2), p.az).map(Math.round).join(',')).join(' ');
+      out.push(`<polygon points="${d}" fill="rgba(229,184,255,${(0.10 * (1 - age) + 0.03).toFixed(2)})" stroke="var(--sky-lsst)" stroke-width="2" stroke-opacity="${(0.9 - 0.6 * age).toFixed(2)}" clip-path="url(#horizon)"><title>LSST ${esc(v.target || v.reason || '')} ${esc(v.band)} ${hm(v.obs_utc)} UTC</title></polygon>`);
+    }
+  }
+  put('gLsst', out.join('')); out = [];
   // targets: the rest small, then next (tussock square) and current (Takapo circle) on top
   const blocks = currentAndNext();
   const pos = s => s ? altaz(s.ra_deg, s.dec_deg, t) : null;
@@ -552,6 +563,7 @@ function drawImage() {
     `<div class="legend"><span><span style="color:var(--takapo)">○</span> current</span><span><span style="color:var(--tussock)">□</span> next</span>` +
     `<span><span class="bad">★</span> alert jumped the queue</span><span><span style="color:var(--bad)">- - -</span> horizon limit</span>` +
     `<span>· · · Moon zone${disp && disp.sky && disp.sky.limits.min_moon_deg ? ' (' + disp.sky.limits.min_moon_deg + '°)' : ''}</span>` +
+    `<span><label><input type="checkbox" id="lsstOn" ${lsstOn ? 'checked' : ''}> <span style="color:var(--sky-lsst)">⬠</span> LSST fields${lsst ? ` (${lsst.visits.length}, last ${hm(lsst.visits.length ? lsst.visits[0].obs_utc : null)} UTC)` : ''}</label></span>` +
     `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets now</span><span><span style="color:var(--sky-purple)">△</span> clicked queue target, at its start</span></div>`);
 }
 
@@ -569,7 +581,9 @@ async function getSchedule() {
 }
 async function poll() {
   // keep the last good copy of each source: a failed or empty read never blanks the page (ages show staleness)
-  const [d, w, v] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json')]);
+  const [d, w, v, l] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json'),
+    lsstOn ? getJSON('lsst/footprint.json') : Promise.resolve(null)]);
+  if (l) lsst = l;
   if (d) disp = d;
   if (w) wx = w;
   if (v) sv = v;
@@ -585,6 +599,18 @@ $('restbody').addEventListener('click', e => {
 });
 
 // ---------- find: a target, star, planet or coordinates marked on the sky with a '+' ----------
+// LSST fields just processed (lsst/footprint.json, mjo_feeds lsst_footprint.py): each visit's field outline from the
+// Fink alerts' detectors; toggled in the camera box and remembered per viewer
+let lsst = null, lsstOn = false;
+try { lsstOn = localStorage.getItem('mjo-lsst-on') === '1'; } catch (e) { /* storage unavailable */ }
+if (params.get('lsst')) lsstOn = params.get('lsst') === '1';   // ?lsst=1 or 0 overrides the remembered choice
+document.addEventListener('change', e => {
+  if (e.target.id !== 'lsstOn') return;
+  lsstOn = e.target.checked;
+  try { localStorage.setItem('mjo-lsst-on', lsstOn ? '1' : '0'); } catch (err) { /* storage unavailable */ }
+  shown.skyinfo = null; drawImage(); drawSky();
+  if (lsstOn && !lsst) getJSON('lsst/footprint.json').then(l => { if (l) { lsst = l; shown.skyinfo = null; drawImage(); drawSky(); } });
+});
 let found = null, starNames = null, deepNames = null, simbadNames = null;
 const GREEK = { alpha: 'alp', beta: 'bet', gamma: 'gam', delta: 'del', epsilon: 'eps', zeta: 'zet', eta: 'eta', theta: 'the',
   iota: 'iot', kappa: 'kap', lambda: 'lam', mu: 'mu', nu: 'nu', xi: 'xi', omicron: 'omi', pi: 'pi', rho: 'rho', sigma: 'sig',
