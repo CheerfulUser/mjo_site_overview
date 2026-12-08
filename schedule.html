@@ -25,8 +25,14 @@
   #sky { position: relative; width: min(100%, calc(100vh - 24px - var(--banner-h, 0px))); aspect-ratio: 1; border-radius: 50%;
          box-shadow: 0 0 0 3px var(--line); background: #05070a; }
   #sky.limit { box-shadow: 0 0 0 6px #b3261e; }
-  #sky img, #cloud, #sky svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
-  #cloud { background: var(--sky-warn); -webkit-mask: url(clouds/sky_cloud.png) 0 0 / 100% 100%; mask: url(clouds/sky_cloud.png) 0 0 / 100% 100%; }
+  #sky img, #cloudc, #sky svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
+  /* two frames: the next loads and decodes behind, then fades in over the shown one, which stays until it is covered */
+  #sky img { z-index: 0; }
+  #sky img.front { z-index: 1; }
+  #sky img.fadein { animation: fadein 0.6s ease-out; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  #cloudc { z-index: 2; }
+  #sky svg { z-index: 3; }
   #sky svg { overflow: visible; }
   .jump { animation: blink 0.8s steps(1, end) infinite; }
   @keyframes blink { 50% { opacity: 0.15; } }
@@ -85,8 +91,8 @@
 <body>
 <div id="banner"></div>
 <div id="left"><div id="windbox"><div class="status">Wind</div><div class="v" id="windv">–</div><div id="windd" class="status"></div></div><div id="sky">
-  <img id="skyimg" alt="All-sky camera, north up, east left">
-  <div id="cloud" hidden></div>
+  <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
+  <canvas id="cloudc" width="1024" height="1024"></canvas>
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
 </div><div id="skyinfo"></div></div>
 <div id="right">
@@ -378,22 +384,44 @@ function drawSchedule() {
     .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join('');
 }
 
+let cloudImg = null;
+function clearCloud() { const c = $('cloudc'); c.getContext('2d').clearRect(0, 0, c.width, c.height); cloudImg = null; }
+function paintCloud(im) {   // the mask's alpha in the theme's cloud colour, drawn in one step
+  const c = $('cloudc'), g = c.getContext('2d');
+  cloudImg = im || cloudImg;
+  if (!cloudImg) return;
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, c.width, c.height);
+  g.drawImage(cloudImg, 0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sky-warn').trim() || '#f0b04a';
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-over';
+}
+
 function drawImage() {
   if (!sv) { $('skyinfo').textContent = 'No all-sky frame yet'; return; }
-  if (sv.utc !== lastImg) {   // preload, then swap: the shown frame stays until the next one is ready
+  if (sv.utc !== lastImg) {   // load and decode behind the shown frame, then bring it forward: never a blank frame
     lastImg = sv.utc;
-    const url = sv.image + '?t=' + encodeURIComponent(sv.utc), im = new Image();
-    im.onload = () => { $('skyimg').src = url; };
-    im.src = url;
+    const want = sv.utc, url = sv.image + '?t=' + encodeURIComponent(sv.utc);
+    const front = $('skyA').classList.contains('front') ? $('skyA') : $('skyB'), back = front === $('skyA') ? $('skyB') : $('skyA');
+    back.classList.remove('fadein');
+    back.src = url;
+    back.decode().then(() => {
+      if (lastImg !== want) return;   // a newer frame is already on its way
+      back.classList.add('front', 'fadein');
+      front.classList.remove('front');
+    }).catch(() => { lastImg = null; });   // try again at the next poll
   }
   const maskOk = sv.cloud_mask && sv.cloud_utc && (Date.now() - new Date(sv.cloud_utc)) / 1000 < 600;
-  if (!maskOk) $('cloud').hidden = true;
-  if (maskOk && sv.cloud_utc !== lastMask) {   // the same for the cloud mask
-    lastMask = sv.cloud_utc;
-    const url = `${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)}`, im = new Image();
-    im.onload = () => { const u = `url(${url})`; $('cloud').style.webkitMaskImage = u; $('cloud').style.maskImage = u; $('cloud').hidden = false; };
-    im.src = url;
-  } else if (maskOk && $('cloud').style.maskImage) $('cloud').hidden = false;
+  if (!maskOk && lastMask !== 'none') { clearCloud(); lastMask = 'none'; }
+  if (maskOk && sv.cloud_utc !== lastMask) {   // the cloud mask painted onto a canvas once it has loaded
+    const want = sv.cloud_utc, im = new Image();
+    lastMask = want;
+    im.onload = () => im.decode().then(() => { if (lastMask === want) paintCloud(im); });
+    im.onerror = () => { lastMask = null; };
+    im.src = `${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)}`;
+  }
   const age = (Date.now() - new Date(sv.utc)) / 1000;
   $('skyinfo').innerHTML = `<b>All-sky camera</b> ${hm(sv.utc)} UTC (${ago(sv.utc)} ago${age > 300 ? ', <span class="bad">stale</span>' : ''})<br>North up, east left<br>` +
     (maskOk ? `cloud outlined where opacity ≥ ${sv.clear_opacity}${sv.cloud_fraction != null ? ` (${(100 * sv.cloud_fraction).toFixed(0)}% of the sky)` : ''}` :
@@ -405,7 +433,11 @@ function drawImage() {
 }
 
 async function poll() {
-  [disp, wx, sv] = await Promise.all([getJSON(`schedule/dispatch_${TEL}.json`), getJSON('weather_state.json'), getJSON('clouds/sky_view.json')]);
+  // keep the last good copy of each source: a failed or empty read never blanks the page (ages show staleness)
+  const [d, w, v] = await Promise.all([getJSON(`schedule/dispatch_${TEL}.json`), getJSON('weather_state.json'), getJSON('clouds/sky_view.json')]);
+  if (d) disp = d;
+  if (w) wx = w;
+  if (v) sv = v;
   draw();
 }
 function draw() {
