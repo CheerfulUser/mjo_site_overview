@@ -889,12 +889,13 @@ const mjdMs = m => (m - 40587) * 86400e3;
 function drawTimeline() {
   const sky = disp && disp.sky;
   if (!sky || !sky.night_start_utc) { put('timeline', ''); return; }
-  const t0 = +new Date(sky.night_start_utc), t1 = +new Date(sky.night_end_utc);
-  if (!(t1 > t0)) { put('timeline', ''); return; }
+  const n0 = +new Date(sky.night_start_utc), n1 = +new Date(sky.night_end_utc);
+  if (!(n1 > n0)) { put('timeline', ''); return; }
+  const [t0, t1] = sunsetSunrise(n0, n1);   // the bar runs sunset to sunrise; idle counts from the start of the observing night
   const tn = Math.round(+nowT() / 30e3) * 30e3, f = t => Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
   const P = t => (f(t) * 100).toFixed(2) + '%', W = (a, e) => ((f(e) - f(a)) * 100).toFixed(2) + '%', hm = t => local(new Date(t)).slice(0, 5);
   const out = [];
-  if (tn > t0) out.push(`<rect x="0" y="0" width="${W(t0, tn)}" height="100%" fill="${TL.idle}" data-tip="Idle"/>`);   // the night so far
+  if (tn > n0) out.push(`<rect x="${P(n0)}" y="0" width="${W(n0, Math.min(tn, n1))}" height="100%" fill="${TL.idle}" data-tip="Idle"/>`);   // the night so far
   const blocks = [...(disp.tonight || [])];
   if (disp.block && (disp.action === 'start' || disp.action === 'continue') && disp.block.start_mjd)   // the block under way, to now
     blocks.push({ ...disp.block, end_mjd: tn / 86400e3 + 40587 });
@@ -911,8 +912,17 @@ function drawTimeline() {
   }
   if (tn > t0 && tn < t1) out.push(`<line x1="${P(tn)}" x2="${P(tn)}" y1="0" y2="100%" stroke="var(--fg)" stroke-width="2" data-tip="Now ${hm(tn)}"/>`);
   const key = (k, n) => `<span><span class="sw" style="background:${TL[k]}"></span>${n}</span>`;
-  put('timeline', `<svg aria-hidden="true">${out.join('')}</svg><div class="ends"><span>${hm(t0)}</span>` +
-    `<span class="key">${key('science', 'Science')}${key('idle', 'Idle')}${key('weather', 'Weather')}</span><span>${hm(t1)}</span></div>`);
+  put('timeline', `<svg aria-hidden="true">${out.join('')}</svg><div class="ends"><span>Sunset ${hm(t0)}</span>` +
+    `<span class="key">${key('science', 'Science')}${key('idle', 'Idle')}${key('weather', 'Weather')}</span><span>Sunrise ${hm(t1)}</span></div>`);
+}
+const sunCache = {};
+function sunsetSunrise(n0, n1) {   // the sunset before the observing night and the sunrise after it (the night's bounds without the site)
+  const k = n0 + '|' + n1;
+  if (sunCache[k]) return sunCache[k];
+  if (!observer) return [n0, n1];
+  const set = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, -1, new Date(n0 - 6 * 3600e3), 1);
+  const rise = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, +1, new Date(n1), 1);
+  return (sunCache[k] = [set && set.date < n0 ? +set.date : n0, rise ? +rise.date : n1]);
 }
 
 // the timeline's tooltip: shown at once under the pointer, outside the bar so redrawing the bar leaves it alone
