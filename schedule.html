@@ -235,7 +235,7 @@ function drawSky() {
   if (L.min_alt_deg != null) {   // below the limit shaded
     const [, y] = xy(L.min_alt_deg, 0);
     out.push(`<path d="M0,500 A500,500 0 1,0 1000,500 A500,500 0 1,0 0,500 Z M${(500 - (500 - y)).toFixed(1)},500 A${(500 - y).toFixed(1)},${(500 - y).toFixed(1)} 0 1,1 ${(500 + (500 - y)).toFixed(1)},500 A${(500 - y).toFixed(1)},${(500 - y).toFixed(1)} 0 1,1 ${(500 - (500 - y)).toFixed(1)},500 Z" fill="rgba(0,0,0,0.45)" fill-rule="evenodd"/>`);
-    ring(L.min_alt_deg, 'var(--sky-bad)', `Horizon limit ${L.min_alt_deg}°`, '14 8');
+    ring(L.min_alt_deg, 'var(--sky-bad)', L.windshield && L.windshield.state === 'up' ? `Windshield up: limit ${L.min_alt_deg}°` : `Horizon limit ${L.min_alt_deg}°`, '14 8');
   }
   if (L.science_min_alt_deg != null) ring(L.science_min_alt_deg, '#cfc6ad', `Science limit ${L.science_min_alt_deg}° (alerts may go lower)`, '4 8');
   // cardinal points
