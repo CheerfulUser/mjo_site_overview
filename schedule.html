@@ -86,6 +86,9 @@
   #rest tbody tr[data-id]:hover td { background: var(--hover); }
   #rest tbody tr.sel td { background: rgba(142,99,201,0.28); }
   #rest tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 #8e63c9; }
+  #rest tbody tr.detail td { background: var(--panel-solid); padding: 6px 8px 10px; font-size: 13px; box-shadow: inset 3px 0 0 #8e63c9; }
+  #rest tbody tr.detail .target { font-size: 17px; margin: 0 0 4px; }
+  #rest tbody tr.detail .kv td { white-space: normal; background: none; box-shadow: none; padding: 2px 4px; }
   .lim td:first-child { color: var(--muted); width: 90px; }
   .lim td:nth-child(3) { color: var(--muted); }
   .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 700; font-size: 12px; border: 1px solid currentColor; }
@@ -402,7 +405,43 @@ function expText(s) {
   return (s.exposures || []).map(e => `<span class="exp">${esc(e.filter)} ${esc(e.exptime)} s × ${esc(e.count)}</span>` +
     (e.snr != null ? ` <span class="status">S/N ${e.snr.toFixed(1)} (target ${e.snr_target})</span>` : '')).join('<br>');
 }
-function setupRows(b, started) {
+function cloudExposures(table, ext) {   // interpolate the scheduler's cloud_table ([[mag, {band: plan}], ...]) at ext
+  if (!table || !table.length) return null;
+  let i = 0;
+  while (i < table.length - 2 && ext > table[i + 1][0]) i++;
+  const [e0, p0] = table[i], [e1, p1] = table[Math.min(i + 1, table.length - 1)];
+  const f = e1 > e0 ? Math.min(1, Math.max(0, (ext - e0) / (e1 - e0))) : 0;
+  const out = {};
+  for (const b of Object.keys(p0)) {
+    const a = p0[b], c = p1[b] || a;
+    out[b] = { exptime: Math.ceil(a.exptime + f * (c.exptime - a.exptime)), snr: a.snr == null ? null : a.snr + f * (c.snr - a.snr),
+      snr_target: a.snr_target, limit: f > 0 ? c.limit : a.limit };
+  }
+  return out;
+}
+function nowRow(b) {   // the target at its current position: altitude, cloud extinction and the exposures under that cloud
+  const s = b.setup;
+  if (!observer) return null;
+  const p = altaz(s.ra_deg, s.dec_deg, nowT());
+  if (p.alt < 0) return ['Now', '<span class="bad">below horizon</span>'];
+  let txt = `alt ${p.alt.toFixed(0)}°, az ${p.az.toFixed(0)}°`;
+  const o = opacityAt(p.alt, p.az);
+  if (o === null) return ['Now', txt + ' · <span class="status">no cloud map</span>'];
+  if (Number.isNaN(o)) return ['Now', txt + ' · <span class="status">cloud not measured here</span>'];
+  const ext = -2.5 * Math.log10(Math.max(1 - o, 1e-3)), lim = sv && sv.clear_opacity ? -2.5 * Math.log10(1 - sv.clear_opacity) : null;
+  const over = lim != null && ext > lim;
+  txt += ` · cloud <span class="${over ? 'bad' : ''}">${ext.toFixed(2)} mag</span>` + (over ? ` <span class="bad">(over the ${lim.toFixed(2)} limit)</span>` : '');
+  const ex = cloudExposures(s.cloud_table, Math.min(ext, 2));
+  if (ex) {
+    const cnt = Object.fromEntries((s.exposures || []).map(e => [e.filter, e.count]));
+    txt += '<br>' + Object.entries(ex).map(([f, q]) => {
+      const short = q.snr != null && q.snr < q.snr_target - 1e-6;
+      return `<span class="exp">${esc(f)} ${q.exptime} s × ${esc(cnt[f] ?? '')}</span>` + (q.snr != null ? ` <span class="${short ? 'bad' : 'status'}">S/N ${q.snr.toFixed(1)}${short ? ` (short of ${q.snr_target}, ${esc(q.limit || '')} limit)` : ''}</span>` : '');
+    }).join('<br>');
+  }
+  return ['Now', txt];
+}
+function setupRows(b, started, now) {
   const s = b.setup, rows = [];
   const tel = { moa: 'MOA', bc: 'B&C' };
   if (s.allocation) {   // the scheduler's short reason (reason_short); the full one in the tooltip
@@ -434,6 +473,7 @@ function setupRows(b, started) {
   rows.push([started ? 'Start–end' : 'Planned start', started ? `${hm(b.start_utc)}–${hm(b.end_utc)} UTC (${local(new Date(b.start_utc))}–${local(new Date(b.end_utc))} local)` : `${hm(b.start_utc)} UTC (${local(new Date(b.start_utc))} local)`]);
   rows.push(['Alt, Az, airmass', `${s.alt_deg.toFixed(0)}°, ${s.az_deg.toFixed(0)}°, ${s.airmass != null ? s.airmass.toFixed(2) : '–'}` + (started ? '' : ' <span class="status">at start</span>')]);
   rows.push(['Moon distance', `${s.moon_sep_deg.toFixed(0)}°`]);
+  if (now) { const r = nowRow(b); if (r) rows.push(r); }
   if (s.window_end_utc) rows.push(['Window ends', `${s.window_end_utc.replace('T', ' ').slice(0, 16)} UTC` + (s.last_night ? ' <span class="warn">· last night</span>' : '')]);
   if (s.links && s.links.length) rows.push(['More info', s.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ') +
     (s.source ? ` <span class="status">(from ${esc(s.source)})</span>` : '')]);
@@ -477,12 +517,13 @@ function drawSchedule() {
   put('updated', `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${agoSpan(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + agoSpan(disp.pool_built_utc) + ' ago' : '–'} · advice only, nothing here commands the telescope`);
   const { cur, nxt } = currentAndNext();
   put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
-  put('nxtbody', nxt ? setupRows(nxt, false) : '<div class="status">Nothing more planned tonight</div>');
+  put('nxtbody', nxt ? setupRows(nxt, false, true) : '<div class="status">Nothing more planned tonight</div>');
   const rest = (disp.queue || []).slice(1);
   put('restbody', rest.length ? rest.map(q => {
     const s = q.setup;
     return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
-      `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>`;
+      `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>` +
+      (q.id === selId ? `<tr class="detail"><td colspan="7">${setupRows(q, false, true)}</td></tr>` : '');
   }).join('') : '<tr><td colspan="7">None</td></tr>');
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
   txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests. Click a target to see where it will be at its start.');
@@ -594,7 +635,7 @@ $('restbody').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-id]');
   if (!tr) return;
   selId = selId === tr.dataset.id ? null : tr.dataset.id;
-  for (const r of $('restbody').rows) r.classList.toggle('sel', r.dataset.id === selId);
+  drawSchedule();   // the clicked row expands into a card (another click closes it)
   drawSky();
 });
 
