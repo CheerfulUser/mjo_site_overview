@@ -120,7 +120,7 @@
   <div class="card big" id="cur"><h2><svg class="mark" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>Current target</h2><div id="curbody"></div></div>
   <div class="card big" id="nxt"><h2><svg class="mark" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--tussock)" stroke-width="2.5"/></svg>Next target</h2><div id="nxtbody"></div></div>
   <div class="card"><h2>Remaining tonight</h2>
-    <table id="rest"><thead><tr><th>Start (UTC)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table>
+    <table id="rest"><thead><tr><th>Start (local)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table>
     <div class="status" id="restnote"></div></div>
   <div class="card"><h2>Programme IDs (test)</h2><table><tbody id="progs"></tbody></table></div>
 </div>
@@ -454,7 +454,7 @@ function drawSchedule() {
   const rest = (disp.queue || []).slice(1);
   put('restbody', rest.length ? rest.map(q => {
     const s = q.setup;
-    return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start"><td>${hm(q.start_utc)}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
+    return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
       `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>`;
   }).join('') : '<tr><td colspan="7">None</td></tr>');
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
