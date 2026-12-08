@@ -459,24 +459,29 @@ function drawImage() {
   const hide = !fresh(sv.utc);   // monitors older than monitor_hide_after_s are not shown
   $('skyA').style.visibility = $('skyB').style.visibility = hide ? 'hidden' : '';
   if (hide) { clearCloud(); lastMask = 'none'; put('skyinfo', `<b>All-sky camera</b>: no current frame (last ${hm(sv.utc)} UTC, ${agoSpan(sv.utc)} ago)`); return; }
-  if (sv.utc !== lastImg) {   // load and decode behind the shown frame, then bring it forward: never a blank frame
+  if (sv.utc !== lastImg) {   // load behind the shown frame, then bring it forward: never a blank frame
     lastImg = sv.utc;
     const want = sv.utc, url = sv.image + '?t=' + encodeURIComponent(sv.utc);
     const front = $('skyA').classList.contains('front') ? $('skyA') : $('skyB'), back = front === $('skyA') ? $('skyB') : $('skyA');
-    back.classList.remove('fadein');
-    back.src = url;
-    back.decode().then(() => {
-      if (lastImg !== want) return;   // a newer frame is already on its way
-      back.classList.add('front', 'fadein');
-      front.classList.remove('front');
-    }).catch(() => { lastImg = null; });   // try again at the next poll
+    if (!front.getAttribute('src')) {   // the first frame: straight in
+      front.src = url;
+    } else {
+      back.classList.remove('fadein');
+      back.onload = () => {
+        // swap once loaded; a decode() that rejects (some browsers do) must not hold the frame back
+        const swap = () => { if (lastImg !== want) return; back.classList.add('front', 'fadein'); front.classList.remove('front'); };
+        (back.decode ? back.decode() : Promise.resolve()).then(swap, swap);
+      };
+      back.onerror = () => { if (lastImg === want) lastImg = null; };   // try again at the next poll
+      back.src = url;
+    }
   }
   const maskOk = sv.cloud_mask && sv.cloud_utc && (Date.now() - new Date(sv.cloud_utc)) / 1000 < 600;
   if (!maskOk && lastMask !== 'none') { clearCloud(); lastMask = 'none'; }
   if (maskOk && sv.cloud_utc !== lastMask) {   // the cloud mask painted onto a canvas once it has loaded
     const want = sv.cloud_utc, im = new Image();
     lastMask = want;
-    im.onload = () => im.decode().then(() => { if (lastMask === want) paintCloud(im); });
+    im.onload = () => { const go = () => { if (lastMask === want) paintCloud(im); }; (im.decode ? im.decode() : Promise.resolve()).then(go, go); };
     im.onerror = () => { lastMask = null; };
     im.src = `${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)}`;
   }
