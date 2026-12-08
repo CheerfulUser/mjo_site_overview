@@ -661,6 +661,11 @@ function drawSchedule() {
     `<tr><td>Exposures</td><td><span class="exp">${esc(x.filter)} × ${esc(x.count)}</span> to ${Math.round(fl.target_adu / 1000)}k ADU above bias, each set from the last flats' levels and rounded down to the standard times (${esc(fl.min_exptime_s)}–${esc(fl.max_exptime_s)} s)${now ? ` <span class="status">(${x.done} reported)</span>` : ''}</td></tr>` +
     `<tr><td>Window</td><td>${local(new Date(fl.start_utc))}–${local(new Date(fl.end_utc))} local (${fl.phase === 'dusk' ? 'sunset to the start of the observing night' : 'end of the observing night to sunrise'})${fl.cloud_opacity != null ? ` · cloud on the last map ${(-2.5 * Math.log10(Math.max(1 - fl.cloud_opacity, 1e-3))).toFixed(2)} mag` : ''}</td></tr>` +
     `<tr><td>Report as</td><td><code>${esc(x.id)}</code> with each flat's level above bias</td></tr></tbody></table>`;
+  // the dome moves ahead (scheduler dome_plan): an opening when observing begins (again), a closing before the darks
+  const dplan = disp.dome_plan || [], movingNow = act === 'open_dome' || act === 'close_dome';
+  const openNext = !movingNow && !cur ? dplan.find(x => x.to === 'open') : null, closeAhead = dplan.find(x => x.to === 'closed');
+  const domeNext = x => `<div class="target">Open the dome</div><table class="kv"><tbody><tr><td>Why</td><td>${esc(x.why)}</td></tr>` +
+    `<tr><td>From</td><td>${local(new Date(x.at_utc))} local</td></tr><tr><td>Then</td><td>${esc(nxt ? nxt.setup.name : flats.length ? flats[0].name : '')}</td></tr></tbody></table>`;
   if (act === 'open_dome' || act === 'close_dome') {   // the dome's sequence takes the place of the current target
     const open = act === 'open_dome', mv = (disp.dome || {}).moving || {};
     put('curbody', `<div class="target">${open ? 'Open' : 'Close'} the dome</div><table class="kv"><tbody>` +
@@ -678,14 +683,17 @@ function drawSchedule() {
     put('nxtbody', after.length ? darkRows(after[0], false) : '<div class="status">Nothing more planned tonight</div>');
   } else {
     put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
-    put('nxtbody', nxt ? setupRows(nxt, false, true) : flats.length && !cur ? flatRows(flats[0], false) : darks.length && !cur ? darkRows(darks[0], false) : '<div class="status">Nothing more planned tonight</div>');
+    put('nxtbody', openNext ? domeNext(openNext) : nxt ? setupRows(nxt, false, true) : flats.length && !cur ? flatRows(flats[0], false) : darks.length && !cur ? darkRows(darks[0], false) : '<div class="status">Nothing more planned tonight</div>');
   }
-  const rest = (disp.queue || []).slice(1);
-  // the darks wait at the end of the queue (those not already shown as current or next)
+  // with the dome opening next, the queue's first target waits in Remaining behind it
+  const rest = (disp.queue || []).slice(openNext ? 0 : 1);
   // the flats then the darks wait at the end of the queue (those not already shown as current or next)
   const calQueue = [...flats.map(x => ({ x, flat: true })), ...darks.map(x => ({ x, flat: false }))];
-  const shown = act === 'calibrate' || act === 'flats' ? 2 : !(disp.queue || []).length && !cur ? 1 : 0;
-  const darkQueue = calQueue.slice(shown).map(({ x, flat }) => `<tr><td>${flat && fl.status === 'waiting' ? local(new Date(fl.start_utc)) : 'after'}</td><td>${esc(x.name)}</td><td>${esc(calPid)}</td><td></td><td></td><td>${flat ? `${esc(x.filter)} flat ×${esc(x.count)}` : `dark ${esc(x.exptime)}s×${esc(x.count)}`}</td><td></td></tr>`).join('');
+  const shown = act === 'calibrate' || act === 'flats' ? 2 : openNext ? 0 : !(disp.queue || []).length && !cur ? 1 : 0;
+  const darkRowsQ = calQueue.slice(shown);
+  const closeRow = closeAhead && act !== 'close_dome' ? `<tr><td>after</td><td>Close the dome</td><td></td><td></td><td></td><td>${esc(closeAhead.why)}</td><td></td></tr>` : '';
+  const firstDark = darkRowsQ.findIndex(r => !r.flat);
+  const darkQueue = darkRowsQ.map(({ x, flat }, k) => (k === firstDark ? closeRow : '') + `<tr><td>${flat && fl.status === 'waiting' ? local(new Date(fl.start_utc)) : 'after'}</td><td>${esc(x.name)}</td><td>${esc(calPid)}</td><td></td><td></td><td>${flat ? `${esc(x.filter)} flat ×${esc(x.count)}` : `dark ${esc(x.exptime)}s×${esc(x.count)}`}</td><td></td></tr>`).join('');
   put('restbody', (rest.length ? rest.map(q => {
     const s = q.setup;
     return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
