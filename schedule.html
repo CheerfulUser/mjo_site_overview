@@ -362,6 +362,14 @@ function setupRows(b, started) {
   if (s.magnitude != null) rows.push(['Magnitude', s.magnitude.toFixed(1)]);
   rows.push(['Exposures', expText(s)]);
   rows.push(['Duration', `${(s.duration_s / 60).toFixed(1)} min with readouts` + (started && s.exp_done ? ` · ${s.exp_done} of ${s.n_exp} done` : '')]);
+  if (started && b.results && b.results.length) {   // the telescope's exposure results (otehiwai_po.results)
+    const rs = [...b.results].sort((x, y) => x.exposure - y.exposure), ng = rs.filter(r => r.status === 'good').length;
+    const met = m => Object.entries(m || {}).map(([k, v]) => `${esc(k.replace(/_/g, ' '))} ${typeof v === 'number' ? +v.toFixed(2) : esc(v)}`).join(', ');
+    rows.push(['Results', `${rs.length} of ${(b.exposures || []).length || s.n_exp} reported, <b>${ng} good</b><br>` + rs.map(r =>
+      `<span class="exp">#${r.exposure}</span> <span class="${r.status === 'good' ? '' : r.status === 'bad' ? 'warn' : 'bad'}">${esc(r.status)}</span>` +
+      (r.reason ? ` (${esc(r.reason)})` : '') + (r.file ? ` <span class="status">${esc(r.file)}</span>` : '') +
+      (r.metrics && Object.keys(r.metrics).length ? ` <span class="status">${met(r.metrics)}</span>` : '')).join('<br>')]);
+  }
   rows.push([started ? 'Start–end' : 'Planned start', started ? `${hm(b.start_utc)}–${hm(b.end_utc)} UTC (${local(new Date(b.start_utc))}–${local(new Date(b.end_utc))} local)` : `${hm(b.start_utc)} UTC (${local(new Date(b.start_utc))} local)`]);
   rows.push(['Alt, Az, airmass', `${s.alt_deg.toFixed(0)}°, ${s.az_deg.toFixed(0)}°, ${s.airmass != null ? s.airmass.toFixed(2) : '–'}` + (started ? '' : ' <span class="status">at start</span>')]);
   rows.push(['Moon distance', `${s.moon_sep_deg.toFixed(0)}°`]);
