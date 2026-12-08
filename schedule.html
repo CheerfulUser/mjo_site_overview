@@ -93,19 +93,19 @@
   #nxt { border-top-color: var(--tussock); }
   .mark { width: 16px; height: 16px; flex: none; }
   .exp { font-variant-numeric: tabular-nums; font-weight: 600; }
-  #rest td, #rest th { font-size: 12px; font-variant-numeric: tabular-nums; }
-  #rest td:nth-child(1), #rest td:nth-child(3), #rest td:nth-child(4), #rest td:nth-child(5) { white-space: nowrap; }
-  #rest tbody tr:nth-child(odd) { background: var(--hover); }
-  #rest tbody tr[data-id] { cursor: pointer; }
+  .qt td, .qt th { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .qt td:nth-child(1), .qt td:nth-child(3), .qt td:nth-child(4), .qt td:nth-child(5) { white-space: nowrap; }
+  .qt tbody tr:nth-child(odd) { background: var(--hover); }
+  .qt tbody tr[data-id], .qt tbody tr[data-k] { cursor: pointer; }
   a { color: var(--accent); }
   a.ext { text-decoration: none; }
-  #rest tbody tr[data-id]:hover td { background: var(--hover); }
-  #rest tbody tr.sel td { background: rgba(142,99,201,0.28); }
-  #rest tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 #8e63c9; }
-  #rest tbody tr.detail td { background: var(--panel-solid); padding: 6px 8px 10px; font-size: 13px; box-shadow: inset 3px 0 0 #8e63c9; white-space: normal; }
-  #rest tbody tr.detail td * { white-space: normal; }
-  #rest tbody tr.detail .target { font-size: 17px; margin: 0 0 4px; }
-  #rest tbody tr.detail .kv td { white-space: normal; background: none; box-shadow: none; padding: 2px 4px; }
+  .qt tbody tr[data-id]:hover td, .qt tbody tr[data-k]:hover td { background: var(--hover); }
+  .qt tbody tr.sel td { background: rgba(142,99,201,0.28); }
+  .qt tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 #8e63c9; }
+  .qt tbody tr.detail td { background: var(--panel-solid); padding: 6px 8px 10px; font-size: 13px; box-shadow: inset 3px 0 0 #8e63c9; white-space: normal; }
+  .qt tbody tr.detail td * { white-space: normal; }
+  .qt tbody tr.detail .target { font-size: 17px; margin: 0 0 4px; }
+  .qt tbody tr.detail .kv td { white-space: normal; background: none; box-shadow: none; padding: 2px 4px; }
   .lim td:first-child { color: var(--muted); width: 90px; }
   .lim td:nth-child(3) { color: var(--muted); }
   .progs td:first-child { white-space: nowrap; padding-right: 10px; }
@@ -144,8 +144,12 @@
   <div class="card big" id="cur"><h2><svg class="mark" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>Current target</h2><div id="curbody"></div></div>
   <div class="card big" id="nxt"><h2><svg class="mark" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--tussock)" stroke-width="2.5"/></svg>Next target</h2><div id="nxtbody"></div></div>
   <div class="card"><h2>Remaining tonight</h2>
-    <div class="tablewrap"><table id="rest"><thead><tr><th>Start (local)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table></div>
+    <div class="tablewrap"><table id="rest" class="qt"><thead><tr><th>Start (local)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table></div>
     <div class="status" id="restnote"></div></div>
+  <div class="card"><h2>Completed</h2>
+    <div class="tablewrap"><table id="donet" class="qt"><thead><tr><th>Time (local)</th><th>Target</th><th>Prog.</th><th>Good</th><th>Cloud</th><th>Alt</th></tr></thead><tbody id="donebody"></tbody></table></div></div>
+  <div class="card"><h2>Failed</h2>
+    <div class="tablewrap"><table id="failt" class="qt"><thead><tr><th>Time (local)</th><th>Target</th><th>Prog.</th><th>Good</th><th>Why</th></tr></thead><tbody id="failbody"></tbody></table></div></div>
   <div class="card"><h2>Programme IDs (test)</h2><table class="progs"><tbody id="progs"></tbody></table></div>
 </div>
 <script src="vendor/astronomy.browser.min.js"></script>
@@ -515,7 +519,7 @@ function nowRow(b) {   // the target at its current position: observable or not,
   }
   return ['Now', txt];
 }
-function altPlot(b) {   // the target's altitude through the night: limits, its planned slot and now
+function altPlot(b, slot = 'planned slot') {   // the target's altitude through the night: limits, its slot (planned or observed) and now
   const s = b.setup, sky = disp && disp.sky;
   if (!observer || !sky || !sky.night_start_utc) return '';
   // sunset to sunrise, with the twilights shaded behind the curve (the Sun every 5 min)
@@ -558,7 +562,7 @@ function altPlot(b) {   // the target's altitude through the night: limits, its 
   }
   out.push(`<rect x="${l}" y="${top}" width="${W - l - r}" height="${Hh - top - bot}" fill="none" stroke="var(--line)"/>`);
   return `<div class="plotwrap"><svg class="altplot" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Altitude of ${esc(s.name)} through the night${lim != null ? ', limit ' + lim + '°' : ''}">${out.join('')}</svg>` +
-    `<div class="status">Altitude, sunset to sunrise (local hours); <span style="color:var(--takapo)">|</span> now, <span style="color:#a98be0">▮</span> planned slot, <span style="color:var(--bad)">- -</span> limit; twilight <span style="color:#d8956f">▮</span> civil <span style="color:#8a77b8">▮</span> nautical <span style="color:#4a62a8">▮</span> astronomical</div></div>`;
+    `<div class="status">Altitude, sunset to sunrise (local hours); <span style="color:var(--takapo)">|</span> now, <span style="color:#a98be0">▮</span> ${slot}, <span style="color:var(--bad)">- -</span> limit; twilight <span style="color:#d8956f">▮</span> civil <span style="color:#8a77b8">▮</span> nautical <span style="color:#4a62a8">▮</span> astronomical</div></div>`;
 }
 function setupRows(b, started, now) {
   const s = b.setup, rows = [];
@@ -650,9 +654,79 @@ function drawSchedule() {
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
   $('rest').classList.toggle('focus', !!selId);   // the other rows dulled while one is open
   txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests. Click a target to see where it will be at its start.');
+  drawFinished();
   put('progs', Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
     .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join(''));
 }
+
+// ---------- tonight's completed and failed blocks: click one for the conditions it ran under and its altitude ----------
+let selDone = null;
+const blockKey = e => `${e.id}@${e.start_mjd}`;
+const hms = (deg, h) => {   // RA (h true) as hh:mm:ss.s, Dec as +dd:mm:ss, rounded as a whole so seconds never read 60
+  const k = h ? 10 : 1, n = Math.round(Math.abs(h ? deg / 15 : deg) * 3600 * k), a = Math.floor(n / (3600 * k)), m = Math.floor(n % (3600 * k) / (60 * k)), sec = n % (60 * k) / k;
+  return `${h ? '' : deg < 0 ? '-' : '+'}${String(a).padStart(2, '0')}:${String(m).padStart(2, '0')}:${sec.toFixed(h ? 1 : 0).padStart(h ? 4 : 2, '0')}`; };
+const range = (xs, f = 0, u = '') => { xs = xs.filter(x => x != null && isFinite(x)); if (!xs.length) return null;
+  const a = Math.min(...xs), b = Math.max(...xs); return (a === b ? a.toFixed(f) : `${a.toFixed(f)}–${b.toFixed(f)}`) + u; };
+const shortWhy = r => !r ? '' : /^cloud/.test(r) ? 'cloud' : /wind|gust/.test(r) ? 'wind' : /rain/.test(r) ? 'rain' : /humid/.test(r) ? 'humidity' :
+  /target of opportunity/.test(r) ? 'interrupted' : /weather state/.test(r) ? 'no weather data' : r.length > 30 ? r.slice(0, 28) + '…' : r;
+function blockPos(e) {   // the block's position: recorded, else tonight's target list by name
+  if (e.ra_deg != null) return [e.ra_deg, e.dec_deg];
+  const t = (disp.targets || []).find(x => x.name === e.name);
+  return t ? [t.ra_deg, t.dec_deg] : [null, null];
+}
+function groupExp(ex) {   // [[filter, s], ...] as 'R 5 s × 10, g 60 s'
+  const g = [];
+  for (const [f, t] of ex) { const l = g[g.length - 1]; if (l && l.f === f && l.t === t) l.n++; else g.push({ f, t, n: 1 }); }
+  return g.map(x => `${esc(x.f)} ${esc(x.t)} s${x.n > 1 ? ' × ' + x.n : ''}`).join(', ');
+}
+function finishedDetail(e) {
+  const S = e.samples || [], prog = (disp.programmes || {})[e.programme] || {}, [ra, dec] = blockPos(e);
+  const lim = disp.sky && disp.sky.limits && disp.sky.limits.closure || {}, maxExt = Math.max(...S.map(x => x.cloud_ext_mag ?? -1));
+  const rows = [['Time', `${local(new Date(e.start_utc || mjdMs(e.start_mjd)))}–${local(new Date(e.end_utc || mjdMs(e.end_mjd)))} local`],
+    ['Programme', `<b>${esc(e.programme_id || prog.programme_id || e.programme)}</b> · ${esc(prog.name || '')}`]];
+  if (ra != null) rows.push(['RA, Dec (J2000)', `${hms(ra, true)} ${hms(dec, false)}${e.moving ? ' <span class="status">(moving, at the start)</span>' : ''}`]);
+  if (e.status !== 'done' && e.reason) rows.push(['Why it stopped', `<span class="bad">${esc(e.reason || 'stopped')}</span>`]);
+  rows.push(['Exposures', `${e.n_good} good of ${e.exposures ? e.exposures.length : e.n_exp}${e.exposures ? ' · planned ' + groupExp(e.exposures) : ''} · ${Math.round(e.good_s || 0)} s on sky`]);
+  if (S.length) {
+    rows.push(['Altitude', `${range(S.map(x => x.alt_deg), 0, '°')}${range(S.map(x => x.airmass), 2) ? ' · airmass ' + range(S.map(x => x.airmass), 2) : ''}`]);
+    rows.push(['Cloud on target', S.some(x => x.cloud_ext_mag != null) ? `<span class="${maxExt > 0.75 ? 'bad' : ''}">${range(S.map(x => x.cloud_ext_mag), 2, ' mag')}</span> <span class="status">(limit 0.75)</span>` : '<span class="status">no cloud map</span>']);
+    rows.push(['Wind', `${range(S.map(x => x.wind_kmh), 0, ' km/h') || '–'}, gust ${range(S.map(x => x.gust_kmh), 0, ' km/h') || '–'} <span class="status">(limits ${lim.wind_speed_kmh ?? '–'}, ${lim.wind_gust_kmh ?? '–'})</span>`]);
+    rows.push(['Humidity, air', `${range(S.map(x => x.humidity_pct), 0, ' %') || '–'} · ${range(S.map(x => x.temperature_c), 1, ' °C') || '–'}`]);
+    const ms = range(S.map(x => x.moon_sep_deg), 0, '°');
+    rows.push(['Moon distance', ms || '<span class="status">Moon down</span>']);
+  } else rows.push(['Conditions', '<span class="status">not recorded (blocks before the scheduler kept them)</span>']);
+  if ((e.results || []).length)
+    rows.push(['Reported', e.results.map(r => `${r.exposure}: ${esc(r.filter || '')} ${r.exptime_s != null ? esc(r.exptime_s) + ' s' : ''} <span class="${r.status === 'good' ? 'okv' : 'bad'}">${esc(r.status)}</span>` +
+      (r.metrics ? ' ' + Object.entries(r.metrics).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ') : '') + (r.reason ? ` (${esc(r.reason)})` : '')).join('<br>')]);
+  const plot = ra != null ? altPlot({ setup: { ra_deg: ra, dec_deg: dec, name: e.name, too: !!e.too }, start_utc: e.start_utc || new Date(mjdMs(e.start_mjd)).toISOString(),
+    end_utc: e.end_utc || new Date(mjdMs(e.end_mjd)).toISOString() }, 'observed') : '';
+  return `<div class="target">${esc(e.name)}</div><table class="kv"><tbody>` + rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('') + '</tbody></table>' + plot;
+}
+function drawFinished() {
+  const all = [...(disp.tonight || [])].reverse();   // the most recent first
+  const pid = e => e.programme_id || ((disp.programmes || {})[e.programme] || {}).programme_id || e.programme;
+  const t = e => `${local(new Date(mjdMs(e.start_mjd)))}–${local(new Date(mjdMs(e.end_mjd)))}`;
+  const maxCloud = e => { const v = (e.samples || []).map(x => x.cloud_ext_mag).filter(x => x != null); return v.length ? Math.max(...v).toFixed(2) : '–'; };
+  const row = (e, cells, n) => `<tr data-k="${esc(blockKey(e))}">${cells.map(c => `<td>${c}</td>`).join('')}</tr>` +
+    (blockKey(e) === selDone ? `<tr class="detail"><td colspan="${n}">${finishedDetail(e)}</td></tr>` : '');
+  // completed: booked done, or stopped with every planned exposure good (the number planned is known for blocks recorded since 2026-12-09)
+  const planned = e => e.exposures ? e.exposures.length : null;
+  const complete = e => e.status === 'done' || (planned(e) != null && planned(e) > 0 && e.n_good >= planned(e));
+  const good = e => `${e.n_good}/${planned(e) ?? e.n_exp}`;
+  const done = all.filter(complete), failed = all.filter(e => !complete(e));
+  put('donebody', done.length ? done.map(e => row(e, [t(e), esc(e.name), esc(pid(e)), good(e), maxCloud(e),
+    e.samples && e.samples.length ? e.samples[0].alt_deg.toFixed(0) + '°' : '–'], 6)).join('') : '<tr><td colspan="6">None yet</td></tr>');
+  put('failbody', failed.length ? failed.map(e => row(e, [t(e), esc(e.name), esc(pid(e)), good(e), esc(shortWhy(e.reason)) || '–'], 5)).join('') : '<tr><td colspan="5">None</td></tr>');
+  for (const id of ['donebody', 'failbody']) for (const tr of $(id).rows) tr.classList.toggle('sel', !!selDone && tr.dataset.k === selDone);
+}
+for (const id of ['donebody', 'failbody'])
+  $(id).addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    const tr = e.target.closest('tr[data-k]');
+    if (!tr) return;
+    selDone = selDone === tr.dataset.k ? null : tr.dataset.k;   // a click opens the block's card, another closes it
+    drawFinished();
+  });
 
 let cloudImg = null, opMap = null, opUtc = null;
 function opacityAt(alt, az) {   // the cloud opacity under (alt, az) from the opacity map (sky_opacity.png); NaN unmeasured, null no map
