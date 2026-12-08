@@ -60,7 +60,7 @@
   #findres { margin-top: 4px; }
   /* tonight's timeline above the current target: twilight, programme blocks, weather closures, now */
   #timeline { flex: none; font-size: 11px; color: var(--muted); }
-  #timeline svg { display: block; width: 100%; height: 12px; border-radius: 3px; background: var(--line); overflow: visible; margin-top: 6px; }
+  #timeline svg { display: block; width: 100%; height: 12px; border-radius: 6px; background: var(--line); overflow: visible; margin-top: 6px; }
   #timeline .key { display: flex; gap: 12px; }
   #timeline .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   #timeline .ends { display: flex; justify-content: space-between; margin-top: 2px; }
@@ -920,7 +920,7 @@ function drawTimeline() {
   // the sky behind: sunset colours fading to black when observing can begin, and back again towards sunrise
   const glow = ['#f2a65e', '#c4607a', '#4a3a78', '#000000'];
   const grad = (id, cs) => `<linearGradient id="${id}">${cs.map((c, k) => `<stop offset="${k / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
-  const out = [`<defs>${grad('tlDusk', glow)}${grad('tlDawn', [...glow].reverse())}</defs>`,
+  const out = [`<defs>${grad('tlDusk', glow)}${grad('tlDawn', [...glow].reverse())}<clipPath id="tlClip"><rect width="100%" height="100%" rx="6"/></clipPath></defs><g clip-path="url(#tlClip)">`,
     `<rect x="0" y="0" width="${W(t0, n0)}" height="100%" fill="url(#tlDusk)" data-tip="Dusk ${hm(t0)}–${hm(n0)}"/>`,
     `<rect x="${P(n0)}" y="0" width="${W(n0, n1)}" height="100%" fill="#000000" data-tip="Night ${hm(n0)}–${hm(n1)}"/>`,
     `<rect x="${P(n1)}" y="0" width="${W(n1, t1)}" height="100%" fill="url(#tlDawn)" data-tip="Dawn ${hm(n1)}–${hm(t1)}"/>`];
@@ -939,6 +939,7 @@ function drawTimeline() {
     const a = +new Date(c.start_utc), e = c.ongoing ? tn : +new Date(c.end_utc);
     out.push(`<rect x="${P(a)}" y="0" width="${W(a, Math.max(e, a + 30e3))}" height="100%" fill="${TL.weather}" data-tip="Weather: ${esc((c.reasons || []).join(', ') || 'closed')} ${hm(a)}–${c.ongoing ? 'now' : hm(e)}"/>`);
   }
+  out.push('</g>');   // the bar ends; the now line stands out of it, unclipped
   if (tn > t0 && tn < t1)   // now: taller than the bar, white on a dark edge
     out.push(`<line x1="${P(tn)}" x2="${P(tn)}" y1="-6" y2="18" stroke="#000000" stroke-width="5" stroke-linecap="round"/>` +
       `<line x1="${P(tn)}" x2="${P(tn)}" y1="-6" y2="18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" data-tip="Now ${hm(tn)}"/>`);
