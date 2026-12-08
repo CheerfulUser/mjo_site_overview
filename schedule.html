@@ -12,7 +12,7 @@
   }
   :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
   /* markers on the camera image (always a night sky): the bright Takapo and tussock of the dark theme */
-  :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; --sky-purple: #a98be0; --sky-lsst: #e5b8ff; }
+  :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; --sky-purple: #a98be0; --sky-lsst: #e5b8ff; --sky-green: #6fdc8c; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; font-size: 13px; }
   body { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(380px, 34vw); height: 100vh; }
   #banner { grid-column: 1 / -1; display: none; padding: 10px 16px; font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 0.01em; }
@@ -39,6 +39,8 @@
   @media (prefers-reduced-motion: reduce) { .jump { animation: none; } }
   .jumptxt { color: var(--bad); font-weight: 700; }
   .okv { color: var(--takapo); }
+  #ov.focus #gRest, #ov.focus #gJump, #ov.focus #gMarks, #ov.focus #gLsst { opacity: 0.25; }
+  #rest.focus tbody tr[data-id]:not(.sel) { opacity: 0.45; }
   .altplot { display: block; width: 100%; height: auto; margin-top: 6px; }
   #sky svg text { font-family: system-ui, sans-serif; paint-order: stroke; stroke: rgba(0,0,0,0.85); stroke-width: 5px; }
   .legend { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; }
@@ -111,7 +113,7 @@
   <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
   <canvas id="cloudc" width="1024" height="1024"></canvas>
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
-    <g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
+    <g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gPick"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
 </div><div id="skyinfo"></div>
   <div id="findbox"><form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Find target" aria-label="Find on the sky">
     <button class="btn" type="submit">Find</button><button class="btn" type="button" id="findclear" title="Clear the marker">×</button></form>
@@ -290,18 +292,6 @@ function drawSky() {
       out.push(`<circle cx="${x}" cy="${y}" r="5" fill="rgba(241,235,218,0.55)" stroke="#000" stroke-width="1"><title>${esc(q.setup.name)} ${hm(q.start_utc)} UTC</title></circle>`);
     }
   }
-  // the queue target clicked in the list: a purple triangle where it will be at its planned start (the scheduler's
-  // altitude and azimuth at that time)
-  const pick = disp && selId ? (disp.queue || []).find(q => q.id === selId) : null;
-  if (selId && !pick) selId = null;
-  if (pick && pick.setup && pick.setup.alt_deg != null && pick.setup.alt_deg >= 0) {
-    const st = pick.setup, [x, y] = xy(st.alt_deg, st.az_deg).map(Math.round);
-    const pts = `${x},${y - 24} ${x + 21},${y + 13} ${x - 21},${y + 13}`;
-    out.push(`<polygon points="${pts}" fill="none" stroke="#000" stroke-width="10" stroke-linejoin="round" opacity="0.6"/>` +
-      `<polygon points="${pts}" fill="rgba(142,99,201,0.25)" stroke="var(--sky-purple)" stroke-width="6" stroke-linejoin="round"/>`);
-    const right = x < 760;
-    out.push(`<text x="${x + (right ? 32 : -32)}" y="${y + 8}" text-anchor="${right ? 'start' : 'end'}" font-size="26" font-weight="700" fill="var(--sky-purple)">${esc(st.name)} ${hm(pick.start_utc)}</text>`);
-  }
   put('gRest', out.join('')); out = [];
   // alerts and targets of opportunity that jumped the queue (runner jumped_utc): a blinking red star
   const star = (x, y, R) => {
@@ -340,6 +330,28 @@ function drawSky() {
   if (blocks.nxt) mark(blocks.nxt.setup, 'nxt');
   if (blocks.cur) mark(blocks.cur.setup, 'cur');
   put('gMarks', out.join('')); out = [];
+  // the queue target clicked in the list: a purple triangle where it will be at its planned start (the scheduler's
+  // altitude and azimuth at that time)
+  const pick = disp && selId ? (disp.queue || []).find(q => q.id === selId) : null;
+  if (selId && !pick) selId = null;
+  $('ov').classList.toggle('focus', !!pick);   // the rest of the sky's markers dulled while a target is open
+  if (pick && pick.setup && pick.setup.alt_deg != null && pick.setup.alt_deg >= 0) {
+    const st = pick.setup, [x, y] = xy(st.alt_deg, st.az_deg).map(Math.round);
+    const pts = `${x},${y - 24} ${x + 21},${y + 13} ${x - 21},${y + 13}`;
+    out.push(`<polygon points="${pts}" fill="none" stroke="#000" stroke-width="10" stroke-linejoin="round" opacity="0.6"/>` +
+      `<polygon points="${pts}" fill="rgba(142,99,201,0.25)" stroke="var(--sky-purple)" stroke-width="6" stroke-linejoin="round"/>`);
+    const right = x < 760;
+    out.push(`<text x="${x + (right ? 32 : -32)}" y="${y + 8}" text-anchor="${right ? 'start' : 'end'}" font-size="26" font-weight="700" fill="var(--sky-purple)">${esc(st.name)} ${hm(pick.start_utc)}</text>`);
+  }
+  if (pick && pick.setup) {   // its current position: a green star
+    const p = altaz(pick.setup.ra_deg, pick.setup.dec_deg, t);
+    if (p.alt >= 0) {
+      const [x, y] = xy(p.alt, p.az).map(Math.round);
+      out.push(`<polygon points="${star(x, y, 22)}" fill="var(--sky-green)" stroke="#000" stroke-width="3"><title>${esc(pick.setup.name)} now: alt ${p.alt.toFixed(0)}°</title></polygon>` +
+        `<text x="${x + (x < 760 ? 30 : -30)}" y="${y - 14}" text-anchor="${x < 760 ? 'start' : 'end'}" font-size="24" font-weight="700" fill="var(--sky-green)">${esc(pick.setup.name)} now</text>`);
+    }
+  }
+  put('gPick', out.join('')); out = [];
   // wind: an arrow from the edge at the direction it blows from, toward the centre
   if (wx && wx.wind_speed_kmh != null && wx.wind_dir_deg != null && fresh(wx.updated_utc)) {
     const lvl = lim.stale ? 'warn' : lim.rows.filter(r => r[0] === 'Wind' || r[0] === 'Gust').reduce((a, r) => r[3] === 'bad' ? 'bad' : (a === 'bad' ? a : r[3] === 'warn' ? 'warn' : a), 'ok');
@@ -600,6 +612,7 @@ function drawSchedule() {
       (q.id === selId ? `<tr class="detail"><td colspan="7">${setupRows(q, false, true)}${altPlot(q)}</td></tr>` : '');
   }).join('') : '<tr><td colspan="7">None</td></tr>');
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
+  $('rest').classList.toggle('focus', !!selId);   // the other rows dulled while one is open
   txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests. Click a target to see where it will be at its start.');
   put('progs', Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
     .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join(''));
@@ -679,7 +692,7 @@ function drawImage() {
     `<span><span class="bad">★</span> alert jumped the queue</span><span><span style="color:var(--bad)">- - -</span> horizon limit</span>` +
     `<span>· · · Moon zone${disp && disp.sky && disp.sky.limits.min_moon_deg ? ' (' + disp.sky.limits.min_moon_deg + '°)' : ''}</span>` +
     `<span><label><input type="checkbox" id="lsstOn" ${lsstOn ? 'checked' : ''}> <span style="color:var(--sky-lsst)">⬠</span> LSST fields${lsst ? ` (${lsst.visits.length}, last ${hm(lsst.visits.length ? lsst.visits[0].obs_utc : null)} UTC)` : ''}</label></span>` +
-    `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets now</span><span><span style="color:var(--sky-purple)">△</span> clicked queue target, at its start</span></div>`);
+    `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets now</span><span>clicked target: <span style="color:var(--sky-purple)">△</span> at its start, <span style="color:var(--sky-green)">★</span> now</span></div>`);
 }
 
 // the night's schedule: schedule/<tel>/<date>_<tel>_schedule.json, date the local date of the start of the night (the
