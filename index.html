@@ -1647,11 +1647,36 @@ function scheduleQueue(sch) {   // the panel's queue rows from a schedule: the r
   };
   return [].concat(sch.block ? [row(sch.block, true)] : [], (sch.queue || []).map(q => row(q, false)));
 }
+// live telescope status (config status_telescopes): status/<tel>/<date>_<tel>_status.json, written by the telescope into
+// the observatory folder and synced here every 5 s; the latest state, overwritten in place
+async function getStatus(id) {
+  for (const back of [0, 1]) {
+    const d = nightDate(new Date(), back), s = await getJSON(`status/${id}/${d}_${id}_status.json`).catch(() => null);
+    if (s) return s;
+  }
+  return null;
+}
+function withStatus(tel, status) {
+  // The telescope feed where it has a telescope, else its status file; a status older than monitor_hide_after_s is not
+  // used, one older than telescope_stale_after_s is marked stale
+  const out = { ...(tel || {}), telescopes: { ...((tel && tel.telescopes) || {}) } };
+  const ref = Date.now();
+  for (const [id, s] of Object.entries(status)) {
+    if (!s || !s.utc || out.telescopes[id] || !fresh(s.utc, ref)) continue;
+    const age = (ref - new Date(s.utc)) / 1000;
+    out.telescopes[id] = { ...s, status: (s.status || '') + (age > cfg.telescope_stale_after_s ? ` (stale, ${ago(s.utc, ref)})` : '') };
+    if (!out.updated_utc || s.utc > out.updated_utc) out.updated_utc = s.utc;
+  }
+  return out;
+}
 async function pollLive() {
   if (mode !== 'live') return;
-  const [tel, wx, al, rn] = await Promise.all(['telescope_state.json', 'weather_state.json', 'alerts_state.json', 'rain_state.json']
+  const [tel0, wx, al, rn] = await Promise.all(['telescope_state.json', 'weather_state.json', 'alerts_state.json', 'rain_state.json']
     .map(n => getJSON(n).catch(() => null)));
   await Promise.all((cfg.dynamic_schedule || []).map(async id => { const s = await getSchedule(id); if (s) schedules[id] = s; }));
+  const status = {};
+  await Promise.all((cfg.status_telescopes || []).map(async id => { status[id] = await getStatus(id); }));
+  const tel = withStatus(tel0, status);
   if (mode !== 'live') return;
   updateSky();
   applyTelescopes(tel);
