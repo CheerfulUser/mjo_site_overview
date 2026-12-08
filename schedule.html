@@ -365,11 +365,12 @@ function setupRows(b, started) {
   if (b.pointing_hms && b.covers_names && b.covers_names.length) rows.push(['Pointing centre', `<span class="exp">${esc(b.pointing_hms[0])}  ${esc(b.pointing_hms[1])}</span> <span class="status">(also covers ${esc(b.covers_names.join(', '))})</span>`]);
   if (s.magnitude != null) rows.push(['Magnitude', s.magnitude.toFixed(1)]);
   rows.push(['Exposures', expText(s)]);
-  if (started && b.exp_scale > 1.01) {   // thin cloud on the target: the scheduler lengthened the exposures to keep the S/N
-    const ex = b.exposures || [], grp = [];
-    for (const [f, t] of ex) { const g = grp.find(x => x.f === f && x.t === t); if (g) g.n++; else grp.push({ f, t, n: 1 }); }
-    rows.push(['Cloud', `<span class="warn">${b.cloud_ext_mag.toFixed(2)} mag on the target</span>: exposures ×${b.exp_scale.toFixed(1)} to keep the S/N` +
-      `<br><span class="exp">${grp.map(g => `${esc(g.f)} ${Math.round(g.t)} s × ${g.n}`).join(', ')}</span>`]);
+  if (started && b.cloud_plan && b.cloud_ext_mag >= 0.005) {   // thin cloud on the target: exposures from the calculator
+    const cp = Object.entries(b.cloud_plan).map(([f, q]) => {
+      const short = q.snr != null && q.snr < q.snr_target - 1e-6;
+      return `${esc(f)} ${Math.round(q.exptime)} s` + (q.snr != null ? ` <span class="${short ? 'bad' : 'status'}">S/N ${q.snr.toFixed(1)}${short ? ` (short of ${q.snr_target}, ${esc(q.limit || '')} limit)` : ''}</span>` : ' <span class="status">(no model: scaled)</span>');
+    });
+    rows.push(['Cloud', `<span class="warn">${b.cloud_ext_mag.toFixed(2)} mag on the target</span>: exposures lengthened ×${b.exp_scale.toFixed(1)} by the calculator<br>` + cp.join('<br>')]);
   }
   rows.push(['Duration', `${(s.duration_s / 60).toFixed(1)} min with readouts` + (started && s.exp_done ? ` · ${s.exp_done} of ${s.n_exp} done` : '')]);
   if (started && b.results && b.results.length) {   // the telescope's exposure results (otehiwai_po.results)
