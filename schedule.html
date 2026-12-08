@@ -752,7 +752,7 @@ document.addEventListener('change', e => {
   shown.skyinfo = null; drawImage(); drawSky();
   if (lsstOn && !lsst) getJSON('lsst/footprint.json').then(l => { if (l) { lsst = l; shown.skyinfo = null; drawImage(); drawSky(); } });
 });
-let found = null, starNames = null, deepNames = null, simbadNames = null;
+let found = null, starNames = null, deepNames = null, simbadNames = null, nebulaNames = null;
 const GREEK = { alpha: 'alp', beta: 'bet', gamma: 'gam', delta: 'del', epsilon: 'eps', zeta: 'zet', eta: 'eta', theta: 'the',
   iota: 'iot', kappa: 'kap', lambda: 'lam', mu: 'mu', nu: 'nu', xi: 'xi', omicron: 'omi', pi: 'pi', rho: 'rho', sigma: 'sig',
   tau: 'tau', upsilon: 'ups', phi: 'phi', chi: 'chi', psi: 'psi', omega: 'ome', 'α': 'alp', 'β': 'bet', 'γ': 'gam', 'δ': 'del',
@@ -792,14 +792,23 @@ async function resolveTarget(q) {
   const key = n.replace(/^([a-zα-ω]+)(\d?)\s+/, (m, g, d) => (GREEK[g] || g) + d + ' ').replace(/^hr\s*/, 'hr ');
   const star = starNames.find(x => x[4].includes(key) || x[4].includes(n));
   if (star) return { name: star[0].replace(/\s+/g, ' '), where: `bright star, V ${star[3]}`, ra: star[1], dec: star[2] };
-  // named objects from SIMBAD ('fornax a', 'canopus', 'large magellanic cloud', 'pleiades')
+  // named nebulae (Wikipedia's lists, placed by SIMBAD): 'orion nebula', 'running chicken nebula', and 'helix' for the Helix Nebula
+  if (!nebulaNames) { const d = await getJSON('sky/nebula_names.json'); nebulaNames = d ? d.objects : []; }
+  const neb = nebulaNames.find(x => x[4].includes(n)) || nebulaNames.find(x => x[4].includes(n + ' nebula')) ||
+    (n.length >= 4 ? nebulaNames.find(x => x[4].some(k => k.startsWith(n))) : null);
+  if (neb) return { name: neb[0], where: 'nebula', ra: neb[1], dec: neb[2] };
+  // named objects from SIMBAD ('fornax a', 'canopus', 'large magellanic cloud', 'pleiades'); a leading 'the' ignored
   if (!simbadNames) { const d = await getJSON('sky/simbad_names.json'); simbadNames = d ? d.objects : []; }
-  const named = simbadNames.find(x => x[4][0] === n) || (n.length >= 4 ? simbadNames.find(x => x[4][0].startsWith(n)) : null);
+  const key0 = x => x[4][0].replace(/^the /, '');
+  const named = simbadNames.find(x => key0(x) === n) || simbadNames.find(x => key0(x) === n + ' nebula');
   if (named) return { name: named[0], where: 'SIMBAD', ra: named[1], dec: named[2] };
-  // deep sky: NGC 2000.0 (NGC, IC, Messier and common names such as 'omega nebula', '47 tuc')
+  // deep sky: NGC 2000.0 (NGC, IC, Messier and common names such as 'omega nebula', '47 tuc'), exact before any
+  // SIMBAD name that only starts with the query ('m 42' is M 42, not 'M 42 HH 1')
   if (!deepNames) { const d = await getJSON('sky/deep_names.json'); deepNames = d ? d.objects : []; }
   const deep = deepNames.find(x => x[4].includes(n) || x[4].includes(n.replace(/\s+/g, '')));
   if (deep) return { name: deep[0], where: 'NGC 2000.0', ra: deep[1], dec: deep[2] };
+  const partial = n.length >= 4 ? simbadNames.find(x => key0(x).startsWith(n)) : null;
+  if (partial) return { name: partial[0], where: 'SIMBAD', ra: partial[1], dec: partial[2] };
   // last: SIMBAD through the CDS name resolver (Sesame); the web server's content policy blocks it until it allows CDS
   return await sesame(q);
 }
