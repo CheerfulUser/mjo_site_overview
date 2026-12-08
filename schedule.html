@@ -319,7 +319,7 @@ function drawSky() {
   if (blocks.cur) mark(blocks.cur.setup, 'cur');
   put('gMarks', out.join('')); out = [];
   // wind: an arrow from the edge at the direction it blows from, toward the centre
-  if (wx && wx.wind_speed_kmh != null && wx.wind_dir_deg != null) {
+  if (wx && wx.wind_speed_kmh != null && wx.wind_dir_deg != null && fresh(wx.updated_utc)) {
     const lvl = lim.stale ? 'warn' : lim.rows.filter(r => r[0] === 'Wind' || r[0] === 'Gust').reduce((a, r) => r[3] === 'bad' ? 'bad' : (a === 'bad' ? a : r[3] === 'warn' ? 'warn' : a), 'ok');
     const col = lvl === 'bad' ? 'var(--sky-bad)' : lvl === 'warn' ? 'var(--sky-warn)' : 'var(--sky-wind)';
     // length and thickness scale with the speed as a fraction of the telescope's wind limit (to 1.5x the limit):
@@ -339,7 +339,7 @@ function drawSky() {
       (lim.rule.wind_speed_kmh != null ? ` · limit ${lim.rule.wind_speed_kmh}${lim.rule.wind_gust_kmh != null ? ', gust ' + lim.rule.wind_gust_kmh : ''} km/h` : '') + (lim.stale ? ' · stale' : ''));
     cls('windbox', lvl === 'ok' ? '' : lvl);
   } else {
-    txt('windv', 'no data'); txt('windd', ''); cls('windbox', 'warn');
+    txt('windv', 'no data'); txt('windd', wx && wx.updated_utc ? `last data ${ago(wx.updated_utc)} old` : ''); cls('windbox', 'warn');
   }
   put('gWind', out.join(''));
   $('sky').classList.toggle('limit', lim.bad.length > 0 || (disp && disp.action === 'close'));
@@ -446,8 +446,12 @@ function paintCloud(im) {   // the mask's alpha in the theme's cloud colour, dra
   g.globalCompositeOperation = 'source-over';
 }
 
+const fresh = iso => !!iso && (Date.now() - new Date(iso)) / 1000 <= (cfg.monitor_hide_after_s ?? 3600);
 function drawImage() {
   if (!sv) { put('skyinfo', 'No all-sky frame yet'); return; }
+  const hide = !fresh(sv.utc);   // monitors older than monitor_hide_after_s are not shown
+  $('skyA').style.visibility = $('skyB').style.visibility = hide ? 'hidden' : '';
+  if (hide) { clearCloud(); lastMask = 'none'; put('skyinfo', `<b>All-sky camera</b>: no current frame (last ${hm(sv.utc)} UTC, ${agoSpan(sv.utc)} ago)`); return; }
   if (sv.utc !== lastImg) {   // load and decode behind the shown frame, then bring it forward: never a blank frame
     lastImg = sv.utc;
     const want = sv.utc, url = sv.image + '?t=' + encodeURIComponent(sv.utc);

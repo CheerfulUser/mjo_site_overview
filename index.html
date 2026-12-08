@@ -890,8 +890,15 @@ function ruleRows(w) {
   }
   return rows.join('');
 }
+// monitors whose data is older than cfg.monitor_hide_after_s are not shown (Ryan Ridden, 2026-12-08)
+const fresh = (iso, ref) => !!iso && (ref - new Date(iso)) / 1000 <= (cfg.monitor_hide_after_s ?? 3600);
 function applyWeather(w) {
   lastWx = w;
+  if (w && w.updated_utc && !fresh(w.updated_utc, now())) {
+    $('wstatus').innerHTML = `No current weather data (last ${ago(w.updated_utc, now())} old)`;
+    ['wspeed', 'wgust', 'wdir', 'wextra'].forEach(k => { $(k).textContent = '–'; });
+    windArrow.visible = false; $('limits').innerHTML = ''; applyStations(null); return;
+  }
   if (!w) { $('wstatus').textContent = 'No weather data'; windArrow.visible = false; $('limits').innerHTML = ''; applyStations(null); return; }
   const spd = w.wind_speed_kmh, gust = w.wind_gust_kmh, dir = w.wind_dir_deg;
   $('wspeed').textContent = spd != null ? spd.toFixed(0) + ' km/h' : '– km/h';
@@ -911,7 +918,8 @@ function applyWeather(w) {
     s += (stale ? '<span class="warn">stale, </span>' : '') + `data ${ago(w.updated_utc, ref)} old`;
   }
   // Per node (live feed with both weather nodes): the main values above are the highest of the two
-  const per = stationArrows.map(a => [a.st, w.stations && w.stations[a.st.id]]).filter(([, d]) => d && d.wind_speed_kmh != null);
+  const per = stationArrows.map(a => [a.st, w.stations && w.stations[a.st.id]])
+    .filter(([, d]) => d && d.wind_speed_kmh != null && (!d.updated_utc || fresh(d.updated_utc, ref)));
   if (per.length) s += '<br>' + per.map(([st, d]) => `${esc(st.name)} (${esc(st.location)}): ${d.wind_speed_kmh.toFixed(0)} km/h` +
     (d.wind_dir_deg != null ? ` from ${card(d.wind_dir_deg)}` : '') + (st.id === w.main_station ? ' (main)' : '')).join('<br>');
   $('wstatus').innerHTML = s;
@@ -932,7 +940,7 @@ function applyStations(w) {
   // Small arrow at each node, pointing where its wind blows to; hidden without that node's data (e.g. mock history)
   for (const a of stationArrows) {
     const d = w && w.stations && w.stations[a.st.id];
-    a.data = !!(d && d.wind_speed_kmh != null && d.wind_dir_deg != null);
+    a.data = !!(d && d.wind_speed_kmh != null && d.wind_dir_deg != null && (!d.updated_utc || fresh(d.updated_utc, now())));
     a.g.visible = a.data;
     if (!a.data) continue;
     a.len = STATION_BASE_LEN + STATION_M_PER_KMH * d.wind_speed_kmh;
@@ -1550,7 +1558,7 @@ function updateClouds(t, sh, mh, illum) {
     if (frame) { const i = cloudNight.frames.indexOf(frame); for (let k = 1; k <= 4 && i + k < cloudNight.frames.length; k++) cloudImage(cloudNight.base + cloudNight.frames[i + k].image); }
   } else if (mode !== 'replay') {
     if (cloudLive && Math.abs(ms - new Date(cloudLive.utc)) / 1000 < CLOUD_STALE_S) { frame = cloudLive; showCloudFrame('', cloudLive, cloudLive); }
-    if (regionLive) { region = regionLive; showRegion('', regionLive); }
+    if (regionLive && fresh(regionLive.utc_end || regionLive.utc_start, ms)) { region = regionLive; showRegion('', regionLive); }
   }
   // cloud closure: independent of the Clouds checkbox (that only hides the drawing)
   cloudFraction = frame && frame.cloud_fraction != null ? frame.cloud_fraction : null;
