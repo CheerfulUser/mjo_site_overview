@@ -721,14 +721,46 @@ function closureReasons(p) {
   const list = Array.isArray(r) ? r : (r ? String(r).split(/[,;/ ]+/) : []);
   return byPriority(list.map(x => x.toLowerCase()).filter(x => CLOSURE_REASONS.includes(x)));
 }
-function weatherReasons(id) {   // the telescope's closure limits (config closure_rules) the current weather is beyond
+function weatherReasons(id) {
+  // The telescope's closure limits (config closure_rules) the weather is beyond now, or was within its stand-down
+  // (config standdown_s: rain until that long after the rain rate returns to zero, wind until that long under the
+  // limits), which counts as a closure for the same reason; from the current state and the recent history records.
   const w = lastWx, r = cfg.closure_rules && cfg.closure_rules[id];
   if (!w || !r || !fresh(w.updated_utc, now())) return [];
+  const t = now().getTime(), sd = cfg.standdown_s || {};
+  const within = s => recentWx.filter(x => { const dt = t - new Date(x.t).getTime(); return dt >= 0 && dt <= 1000 * (s || 0); }).map(x => x.state);
+  const precip = s => s.temperature_c != null && s.temperature_c < (cfg.snow_below_c ?? 1.0) ? 'snow' : 'rain';
+  const windy = s => (r.wind_speed_kmh && s.wind_speed_kmh > r.wind_speed_kmh) || (r.wind_gust_kmh && s.wind_gust_kmh > r.wind_gust_kmh);
   const out = [];
-  if (r.rain && w.rain_rate_mm_h > 0) out.push(w.temperature_c != null && w.temperature_c < (cfg.snow_below_c ?? 1.0) ? 'snow' : 'rain');
-  if ((r.wind_speed_kmh && w.wind_speed_kmh > r.wind_speed_kmh) || (r.wind_gust_kmh && w.wind_gust_kmh > r.wind_gust_kmh)) out.push('wind');
+  if (r.rain) {
+    const wet = w.rain_rate_mm_h > 0 ? w : within(sd.rain).filter(s => s.rain_rate_mm_h > 0).pop();
+    if (wet) out.push(precip(wet));
+  }
+  if (windy(w) || within(sd.wind).some(windy)) out.push('wind');
   if (r.humidity_pct && w.humidity_pct > r.humidity_pct) out.push('humidity');
   return out;
+}
+let recentWx = [], recentAt = 0;
+async function getRecentWeather() {
+  // The weather history records of the longest stand-down (the end of today's UTC file, and yesterday's when today's
+  // does not reach back that far), read once a minute with a byte-range request
+  if (Date.now() - recentAt < 60000) return;
+  recentAt = Date.now();
+  const win = 1000 * Math.max(0, ...Object.values(cfg.standdown_s || {})), t0 = Date.now() - win, out = [];
+  if (!win) { recentWx = []; return; }
+  for (const k of [0, 1]) {
+    const d = new Date(Date.now() - k * 86400000).toISOString().slice(0, 10);
+    try {
+      const res = await fetch(`${histDir()}/${d}_weather.jsonl`, { headers: { Range: 'bytes=-' + (cfg.standdown_tail_bytes || 131072) }, cache: 'no-store' });
+      if (!res.ok) continue;
+      const lines = (await res.text()).split('\n');
+      if (res.status === 206) lines.shift();   // the first line of a byte range is cut
+      const recs = lines.map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(x => x && x.t && x.state);
+      out.unshift(...recs.filter(x => new Date(x.t).getTime() >= t0));
+      if (recs.length && new Date(recs[0].t).getTime() <= t0) break;   // this file reaches back past the window
+    } catch (e) { /* no history: current values only */ }
+  }
+  recentWx = out;
 }
 function condText(p) {
   const cc = condClass(p), rs = cc === 'weather' ? closureReasons(p) : [];
@@ -1698,10 +1730,11 @@ async function pollLive() {
   const status = {};
   await Promise.all((cfg.status_telescopes || []).map(async id => { status[id] = await getStatus(id); }));
   const tel = withStatus(tel0, status);
+  await getRecentWeather();
   if (mode !== 'live') return;
   updateSky();
+  applyWeather(wx);   // before the telescopes, whose closure reasons read the weather
   applyTelescopes(tel);
-  applyWeather(wx);
   applyRain(rn, Date.now());
   if ($('showalerts').checked) applyAlerts(al); else lastAlerts = al;
 }
