@@ -580,6 +580,15 @@ function setupRows(b, started, now) {
   rows.push(['Programme', `<b>${esc(s.programme_id)}</b> · ${esc(s.programme_name)} · priority ${esc(s.priority)}${s.too ? ' · <span class="warn">target of opportunity</span>' : ''}`]);
   rows.push(['RA, Dec (J2000)', `<span class="exp">${esc(s.ra_hms)}  ${esc(s.dec_dms)}</span>` + (s.moving ? ' <span class="status">at start</span>' : '')]);
   if (s.moving) rows.push(['Rates', `<span class="exp">RA ${s.rate_ra_arcsec_min.toFixed(2)}″/min, Dec ${s.rate_dec_arcsec_min.toFixed(2)}″/min</span> <span class="warn">moving target</span>`]);
+  if (s.moving && b.start_utc && s.rate_ra_arcsec_min != null) {   // where it is now: a late start points here, not at the start position
+    const dt = (+nowT() - new Date(b.start_utc)) / 60000, d0 = s.dec_deg;
+    const ra = s.ra_deg + s.rate_ra_arcsec_min / 3600 / Math.cos(d0 * Math.PI / 180) * dt, dec = d0 + s.rate_dec_arcsec_min / 3600 * dt;
+    const moved = Math.hypot(s.rate_ra_arcsec_min, s.rate_dec_arcsec_min) * Math.abs(dt) / 60;
+    rows.push(['Position now', `<span class="exp">${hms(((ra % 360) + 360) % 360, true)}  ${hms(dec, false)}</span> <span class="status">(${moved.toFixed(1)}′ from the start position; point here)</span>`]);
+  }
+  if (s.tracking) rows.push(['Tracking', s.tracking.mode === 'non-sidereal'
+    ? `<b class="bad">Track non-sidereally</b> at RA ${s.rate_ra_arcsec_min.toFixed(2)}″/min, Dec ${s.rate_dec_arcsec_min.toFixed(2)}″/min`
+    : `<b>Sidereal</b>: exposures capped at ${s.tracking.trail_limit_s.toFixed(1)} s so it trails under ${s.tracking.max_trail_arcsec}″ (${s.tracking.rate_arcsec_min.toFixed(1)}″/min); stack them along its motion`]);
   if (b.pointing_hms && b.covers_names && b.covers_names.length) rows.push(['Pointing centre', `<span class="exp">${esc(b.pointing_hms[0])}  ${esc(b.pointing_hms[1])}</span> <span class="status">(also covers ${esc(b.covers_names.join(', '))})</span>`]);
   if (s.magnitude != null) rows.push(['Magnitude', s.magnitude.toFixed(1)]);
   rows.push(['Exposures', expText(s)]);
