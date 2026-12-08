@@ -41,6 +41,8 @@
   .okv { color: var(--takapo); }
   #ov.focus #gRest, #ov.focus #gJump, #ov.focus #gMarks, #ov.focus #gLsst { opacity: 0.25; }
   #rest.focus tbody tr[data-id]:not(.sel) { opacity: 0.45; }
+  .tablewrap { overflow-x: auto; }   /* a narrow window scrolls the queue table inside its card */
+  .plotwrap { width: 0; min-width: 100%; }   /* takes the cell's width without widening the table */
   .altplot { display: block; width: 100%; height: auto; margin-top: 6px; }
   #sky svg text { font-family: system-ui, sans-serif; paint-order: stroke; stroke: rgba(0,0,0,0.85); stroke-width: 5px; }
   .legend { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; }
@@ -90,7 +92,8 @@
   #rest tbody tr[data-id]:hover td { background: var(--hover); }
   #rest tbody tr.sel td { background: rgba(142,99,201,0.28); }
   #rest tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 #8e63c9; }
-  #rest tbody tr.detail td { background: var(--panel-solid); padding: 6px 8px 10px; font-size: 13px; box-shadow: inset 3px 0 0 #8e63c9; }
+  #rest tbody tr.detail td { background: var(--panel-solid); padding: 6px 8px 10px; font-size: 13px; box-shadow: inset 3px 0 0 #8e63c9; white-space: normal; }
+  #rest tbody tr.detail td * { white-space: normal; }
   #rest tbody tr.detail .target { font-size: 17px; margin: 0 0 4px; }
   #rest tbody tr.detail .kv td { white-space: normal; background: none; box-shadow: none; padding: 2px 4px; }
   .lim td:first-child { color: var(--muted); width: 90px; }
@@ -129,7 +132,7 @@
   <div class="card big" id="cur"><h2><svg class="mark" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>Current target</h2><div id="curbody"></div></div>
   <div class="card big" id="nxt"><h2><svg class="mark" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--tussock)" stroke-width="2.5"/></svg>Next target</h2><div id="nxtbody"></div></div>
   <div class="card"><h2>Remaining tonight</h2>
-    <table id="rest"><thead><tr><th>Start (local)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table>
+    <div class="tablewrap"><table id="rest"><thead><tr><th>Start (local)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table></div>
     <div class="status" id="restnote"></div></div>
   <div class="card"><h2>Programme IDs (test)</h2><table><tbody id="progs"></tbody></table></div>
 </div>
@@ -524,8 +527,8 @@ function altPlot(b) {   // the target's altitude through the night: limits, its 
     out.push(`<text x="${X(t).toFixed(1)}" y="${Hh - 5}" text-anchor="middle" font-size="12" fill="var(--muted)">${hh}</text>`);
   }
   out.push(`<rect x="${l}" y="${top}" width="${W - l - r}" height="${Hh - top - bot}" fill="none" stroke="var(--line)"/>`);
-  return `<svg class="altplot" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Altitude of ${esc(s.name)} through the night${lim != null ? ', limit ' + lim + '°' : ''}">${out.join('')}</svg>` +
-    `<div class="status">Altitude, sunset to sunrise (local hours); <span style="color:var(--takapo)">|</span> now, <span style="color:#a98be0">▮</span> planned slot, <span style="color:var(--bad)">- -</span> limit; twilight <span style="color:#d8956f">▮</span> civil <span style="color:#8a77b8">▮</span> nautical <span style="color:#4a62a8">▮</span> astronomical</div>`;
+  return `<div class="plotwrap"><svg class="altplot" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Altitude of ${esc(s.name)} through the night${lim != null ? ', limit ' + lim + '°' : ''}">${out.join('')}</svg>` +
+    `<div class="status">Altitude, sunset to sunrise (local hours); <span style="color:var(--takapo)">|</span> now, <span style="color:#a98be0">▮</span> planned slot, <span style="color:var(--bad)">- -</span> limit; twilight <span style="color:#d8956f">▮</span> civil <span style="color:#8a77b8">▮</span> nautical <span style="color:#4a62a8">▮</span> astronomical</div></div>`;
 }
 function setupRows(b, started, now) {
   const s = b.setup, rows = [];
