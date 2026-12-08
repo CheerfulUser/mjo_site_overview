@@ -878,6 +878,7 @@ function showDetail(id) {
   const ds = (cfg.dynamic_schedule || []).includes(id);
   $('dsched').style.display = ds ? '' : 'none';
   if (ds) $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id);
+  $('dsched').dataset.tel = id;
   $('dqueue').innerHTML = q.length
     ? q.map(e => `<tr><td>${esc(e.start_utc)}</td><td>${esc(e.target)}</td><td>${esc(e.filter)}</td><td>${esc(e.exposure_s)}</td><td>${esc(e.program)}</td></tr>`).join('')
     : '<tr><td colspan="5">No queue received</td></tr>';
@@ -1956,6 +1957,13 @@ document.querySelector('#panel h1').addEventListener('click', e => {
 });
 document.querySelector('#wind .top').addEventListener('click', () => {
   if (document.body.classList.contains('compact')) $('leftstack').classList.toggle('collapsed');
+});
+// in replay the Full schedule button opens that night's schedule replay at the time shown
+$('dsched').addEventListener('click', () => {
+  const id = $('dsched').dataset.tel;
+  if (!id) return;
+  $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id) +
+    (mode === 'replay' && replay ? `&date=${nightDate(now())}&t=${now().toISOString().slice(0, 19)}Z` : '');
 });
 function updatePanelSummary() {
   const rows = [...document.querySelectorAll('#scopes tbody tr')];

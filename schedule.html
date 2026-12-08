@@ -163,7 +163,10 @@ const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const TEL = params.get('tel') || 'moa';
 const T0 = params.get('time') ? new Date(params.get('time')) : null;   // development: draw the sky at this time
-const nowT = () => T0 || new Date();
+// replay (?date=YYYY-MM-DD, optional &t=ISO): that night's final schedule file, at a time picked on the timeline
+const RDATE = params.get('date'), REPLAY = !!RDATE;
+let RT = params.get('t') ? +new Date(params.get('t')) : null, finalDisp = null, wxHist = [];
+const nowT = () => REPLAY && RT != null ? new Date(RT) : T0 || new Date();
 const NAMES = { moa: 'MOA-II 1.8 m', bc: 'B&C 0.6 m', one_metre: 'One Metre', oc: 'OC 0.6 m' };
 const CARD = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 let cfg = { poll_seconds: 5, weather_stale_after_s: 600, warn_fraction: 0.8, timezone: 'Pacific/Auckland', closure_rules: {} };
@@ -172,7 +175,7 @@ let selId = null;   // queue target clicked in the list (its planned position dr
 
 function esc(v) { return String(v ?? '–').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])); }
 function ago(iso) {
-  const s = (Date.now() - new Date(iso)) / 1000;
+  const s = (+nowT() - new Date(iso)) / 1000;
   return s < 120 ? `${s.toFixed(0)} s` : s < 7200 ? `${(s / 60).toFixed(0)} min` : `${(s / 3600).toFixed(1)} h`;
 }
 const hm = iso => iso ? iso.slice(11, 16) : '–';
@@ -246,7 +249,7 @@ function moonNow(t) {
 function limitState() {
   const rule = cfg.closure_rules[TEL] || (disp && disp.sky && disp.sky.limits.closure) || {};
   const f = cfg.warn_fraction || 0.8, rows = [], bad = [], warn = [];
-  const stale = !wx || !wx.updated_utc || (Date.now() - new Date(wx.updated_utc)) / 1000 > cfg.weather_stale_after_s;
+  const stale = !wx || !wx.updated_utc || (+nowT() - new Date(wx.updated_utc)) / 1000 > cfg.weather_stale_after_s;
   const check = (name, v, lim, unit) => {
     if (lim == null) return;
     const lvl = v == null ? 'warn' : v >= lim ? 'bad' : v >= f * lim ? 'warn' : 'ok';
@@ -642,8 +645,20 @@ function drawSchedule() {
   cls('action', 'pill ' + (act === 'close' || act === 'abort' ? 'bad' : act === 'idle' ? 'warn' : ''));
   // the scheduler's reason in words; none beside CLOSE when the banner already gives the weather limits
   txt('reason', act === 'close' && lim.bad.length ? '' : [].concat(disp.reason || []).map(words).join(', '));
-  const stale = (Date.now() - new Date(disp.utc)) / 1000 > 120;
-  put('updated', `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${agoSpan(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + agoSpan(disp.pool_built_utc) + ' ago' : '–'}`);
+  const stale = !REPLAY && (Date.now() - new Date(disp.utc)) / 1000 > 120;
+  if (REPLAY) put('updated', `Replay of the night's final schedule (last decision ${local(new Date(disp.utc))} local); the advice shown is what ran at the time picked`);
+  else put('updated', `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${agoSpan(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + agoSpan(disp.pool_built_utc) + ' ago' : '–'}`);
+  if (REPLAY) {   // the block under way at the replay time (its record) and the block after it; Remaining is the live queue
+    put('curbody', disp.replayCur ? finishedDetail(disp.replayCur) : `<div class="status">None: ${esc(disp.reason || '')}</div>`);
+    const nx = disp.replayNext;
+    put('nxtbody', nx ? `<div class="target">${esc(nx.name)}</div><div class="status">${local(new Date((nx.start_mjd - 40587) * 86400e3))} local · ${esc(nx.status)}</div>` : '<div class="status">Nothing more that night</div>');
+    put('restbody', '<tr><td colspan="7">Replay: the night\'s blocks are under Completed and Failed</td></tr>');
+    txt('restnote', '');
+    drawFinished();
+    put('progs', Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
+      .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join(''));
+    return;
+  }
   const { cur, nxt } = currentAndNext();
   // darks for tonight's completed observations, queued once the science queue has cleared
   const cal = disp.calibration || {}, darks = (cal.sets || []).filter(x => x.status !== 'done');
@@ -720,7 +735,7 @@ const shortWhy = r => !r ? '' : /^cloud/.test(r) ? 'cloud' : /wind|gust/.test(r)
   /target of opportunity/.test(r) ? 'interrupted' : /weather state/.test(r) ? 'no weather data' : r.length > 30 ? r.slice(0, 28) + '…' : r;
 function blockPos(e) {   // the block's position: recorded, else tonight's target list by name
   if (e.ra_deg != null) return [e.ra_deg, e.dec_deg];
-  const t = (disp.targets || []).find(x => x.name === e.name);
+  const t = (((disp || finalDisp) || {}).targets || []).find(x => x.name === e.name);
   return t ? [t.ra_deg, t.dec_deg] : [null, null];
 }
 function groupExp(ex) {   // [[filter, s], ...] as 'R 5 s × 10, g 60 s'
@@ -799,8 +814,14 @@ function paintCloud(im) {   // the mask's alpha in the theme's cloud colour, dra
   g.globalCompositeOperation = 'source-over';
 }
 
-const fresh = iso => !!iso && (Date.now() - new Date(iso)) / 1000 <= (cfg.monitor_hide_after_s ?? 3600);
+const fresh = iso => !!iso && (+nowT() - new Date(iso)) / 1000 <= (cfg.monitor_hide_after_s ?? 3600);
 function drawImage() {
+  if (REPLAY) {   // camera frames are not kept: the sky is drawn for the replay time over a dark disc
+    $('skyA').style.visibility = $('skyB').style.visibility = 'hidden'; clearCloud();
+    put('skyinfo', `<b>Replay</b>, night of ${esc(RDATE)}: the sky at ${local(nowT())} local (camera frames are not kept). Click the timeline to pick a time.` +
+      `<div class="legend"><span><span style="color:var(--takapo)">○</span> block under way</span><span><span style="color:var(--tussock)">□</span> next block</span><span><span style="color:var(--bad)">- - -</span> horizon limit</span></div>`);
+    return;
+  }
   if (!sv) { put('skyinfo', 'No all-sky frame yet'); return; }
   const hide = !fresh(sv.utc);   // monitors older than monitor_hide_after_s are not shown
   $('skyA').style.visibility = $('skyB').style.visibility = hide ? 'hidden' : '';
@@ -881,7 +902,44 @@ function telLive() {
   if (!p || !p.utc || p.alt_deg == null || p.az_deg == null) return null;
   return (Date.now() - new Date(p.utc)) / 1000 <= (cfg.telescope_stale_after_s ?? 120) ? p : null;
 }
+// ---------- replay: the final schedule file of the night, viewed at a chosen time ----------
+async function loadReplay() {
+  finalDisp = await getJSON(`schedule/${TEL}/${RDATE}_${TEL}_schedule.json`);
+  if (!finalDisp) return;
+  const sky = finalDisp.sky || {};
+  if (RT == null) RT = sky.night_end_utc ? +new Date(sky.night_end_utc) : Date.now();
+  // the weather through the night from the site history (one file per UTC date)
+  const days = new Set([sky.night_start_utc, sky.night_end_utc].filter(Boolean).map(x => x.slice(0, 10)));
+  for (const d of [...days].sort()) {
+    try {
+      const r = await fetch(`history/${d}_weather.jsonl`, { cache: 'no-store' });
+      if (r.ok) for (const l of (await r.text()).split('\n')) { try { const x = JSON.parse(l); if (x.t && x.state) wxHist.push({ ms: +new Date(x.t), state: x.state }); } catch (e) { /* skip */ } }
+    } catch (e) { /* no history: no weather in the replay */ }
+  }
+  wxHist.sort((a, b) => a.ms - b.ms);
+}
+function replayView(t) {   // the final schedule as it stood at t: the block under way, the closure in force, the block after
+  const blocks = finalDisp.tonight || [], ms = e => (e - 40587) * 86400e3;
+  const cur = blocks.find(e => ms(e.start_mjd) <= t && t < ms(e.end_mjd));
+  const after = blocks.filter(e => ms(e.start_mjd) > t).sort((a, b) => a.start_mjd - b.start_mjd)[0];
+  const shut = (finalDisp.closures || []).find(c => +new Date(c.start_utc) <= t && t <= +new Date(c.end_utc));
+  const asBlock = e => { const [ra, dec] = blockPos(e); return ra == null ? null : { ...e, start_utc: new Date(ms(e.start_mjd)).toISOString(), setup: { name: e.name, ra_deg: ra, dec_deg: dec } }; };
+  const nb = after && asBlock(after);
+  return { ...finalDisp, action: cur ? 'continue' : shut ? 'close' : 'idle', reason: shut ? `closed: ${(shut.reasons || []).join(', ')}` : cur ? null : 'no block under way',
+    block: cur ? asBlock(cur) : null, queue: nb ? [nb] : [], replayCur: cur || null, replayNext: after || null, dome_plan: [], flats: null, calibration: null, then: null };
+}
 async function poll() {
+  if (REPLAY) {
+    if (!finalDisp) await loadReplay();
+    if (finalDisp) {
+      disp = replayView(RT);
+      let w = null;
+      for (const x of wxHist) { if (x.ms <= RT) w = x; else break; }
+      wx = w ? w.state : null;
+    }
+    draw();
+    return;
+  }
   // keep the last good copy of each source: a failed or empty read never blanks the page (ages show staleness)
   const [d, w, v, l, tf, ts] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json'),
     lsstOn ? getJSON('lsst/footprint.json') : Promise.resolve(null), getJSON('telescope_state.json'), getTelStatus()]);
@@ -1032,10 +1090,11 @@ function keepPolling(fn, ms) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fn(); });
 }
 function clock() {
-  const t = new Date();
+  const t = nowT();
   txt('clock', `${t.toISOString().slice(11, 19)} UTC · ${t.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`);
 }
 // ---------- tonight's timeline: the observing night as science, idle or closed for the weather ----------
+let tlSpan = null;   // the timeline's span (ms), for picking a replay time
 const TL = { science: 'var(--takapo)', idle: '#5d6470', weather: '#d0342c' };
 const TL_GLOW = ['#f2a65e', '#c4607a', '#4a3a78', '#000000'];   // sunset to dark (reversed for sunrise), shared with the altitude plots
 const mjdMs = m => (m - 40587) * 86400e3;
@@ -1045,6 +1104,7 @@ function drawTimeline() {
   const n0 = +new Date(sky.night_start_utc), n1 = +new Date(sky.night_end_utc);
   if (!(n1 > n0)) { put('timeline', ''); return; }
   const [t0, t1] = sunsetSunrise(n0, n1);   // the bar runs sunset to sunrise; idle counts from the start of the observing night
+  tlSpan = [t0, t1];
   const tn = Math.round(+nowT() / 30e3) * 30e3, f = t => Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
   const P = t => (f(t) * 100).toFixed(2) + '%', W = (a, e) => ((f(e) - f(a)) * 100).toFixed(2) + '%', hm = t => local(new Date(t)).slice(0, 5);
   // the sky behind: sunset colours fading to black when observing can begin, and back again towards sunrise
@@ -1110,10 +1170,18 @@ function draw() {
   if (c) cfg = { ...cfg, ...c };
   const m = await getJSON('model.json');
   if (m && m.summit) { observer = new Astronomy.Observer(m.summit.lat_deg, m.summit.lon_deg, m.summit.ground_m_asl); LON = m.summit.lon_deg; }
-  $('title').textContent = `${NAMES[TEL] || TEL}: dynamic schedule (test)`;
-  document.title = `Schedule ${NAMES[TEL] || TEL}`;
+  $('title').textContent = `${NAMES[TEL] || TEL}: ${REPLAY ? `schedule replay, night of ${RDATE}` : 'dynamic schedule (test)'}`;
+  document.title = `Schedule ${NAMES[TEL] || TEL}${REPLAY ? ' ' + RDATE : ''}`;
+  if (REPLAY) $('title').insertAdjacentHTML('afterend', ` <a class="btn" href="schedule.html?tel=${encodeURIComponent(TEL)}">Live</a>`);
   await poll();
-  keepPolling(poll, 1000 * (cfg.poll_seconds || 5));
+  if (!REPLAY) keepPolling(poll, 1000 * (cfg.poll_seconds || 5));
+  else $('timeline').addEventListener('click', e => {   // replay: a click on the timeline picks the time
+    const sv = $('timeline').querySelector('svg'), r = sv && sv.getBoundingClientRect();
+    if (!r || !tlSpan) return;
+    RT = tlSpan[0] + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (tlSpan[1] - tlSpan[0]);
+    history.replaceState(null, '', `?tel=${encodeURIComponent(TEL)}&date=${RDATE}&t=${new Date(RT).toISOString().slice(0, 19)}Z`);
+    poll();
+  });
   setInterval(() => {   // every second: the clock, the ages and the sky overlay (only what moved is rewritten)
     clock(); drawSky(); drawTimeline(); tickAgo();
   }, 1000);
