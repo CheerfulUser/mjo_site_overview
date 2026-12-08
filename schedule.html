@@ -322,12 +322,16 @@ function drawSky() {
   if (wx && wx.wind_speed_kmh != null && wx.wind_dir_deg != null) {
     const lvl = lim.stale ? 'warn' : lim.rows.filter(r => r[0] === 'Wind' || r[0] === 'Gust').reduce((a, r) => r[3] === 'bad' ? 'bad' : (a === 'bad' ? a : r[3] === 'warn' ? 'warn' : a), 'ok');
     const col = lvl === 'bad' ? 'var(--sky-bad)' : lvl === 'warn' ? 'var(--sky-warn)' : 'var(--sky-wind)';
-    const [x0, y0] = xy(1, wx.wind_dir_deg), [x1, y1] = xy(17, wx.wind_dir_deg);
-    const a = Math.atan2(y1 - y0, x1 - x0), hl = 26;
+    // length and thickness scale with the speed as a fraction of the telescope's wind limit (to 1.5x the limit):
+    // a short thin arrow in calm air, about three times as long and twice as thick at the limit and above
+    const lim0 = lim.rule.wind_speed_kmh || 40, f = Math.min(Math.max(wx.wind_speed_kmh / lim0, 0), 1.5);
+    const len = 8 + 22 * f, w = Math.round(4 + 6 * f), hl = Math.round(16 + 16 * f);
+    const [x0, y0] = xy(1, wx.wind_dir_deg).map(Math.round), [x1, y1] = xy(1 + len, wx.wind_dir_deg).map(Math.round);
+    const a = Math.atan2(y1 - y0, x1 - x0);
     const hx = x1 - hl * Math.cos(a - 0.45), hy = y1 - hl * Math.sin(a - 0.45), kx = x1 - hl * Math.cos(a + 0.45), ky = y1 - hl * Math.sin(a + 0.45);
-    for (const [c, w] of [['#000', 14], [col, 7]]) {
-      out.push(`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`);
-      out.push(`<polyline points="${hx.toFixed(1)},${hy.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)} ${kx.toFixed(1)},${ky.toFixed(1)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    for (const [c, sw] of [['#000', w + 7], [col, w]]) {
+      out.push(`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`);
+      out.push(`<polyline points="${Math.round(hx)},${Math.round(hy)} ${x1},${y1} ${Math.round(kx)},${Math.round(ky)}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`);
     }
     const gust = wx.wind_gust_kmh != null ? `, gust ${wx.wind_gust_kmh.toFixed(0)}` : '';
     txt('windv', `${wx.wind_speed_kmh.toFixed(0)} km/h${gust}`);
