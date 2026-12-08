@@ -12,7 +12,7 @@
   }
   :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
   /* markers on the camera image (always a night sky): the bright Takapo and tussock of the dark theme */
-  :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; }
+  :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; --sky-purple: #a98be0; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; font-size: 13px; }
   body { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(380px, 34vw); height: 100vh; }
   #banner { grid-column: 1 / -1; display: none; padding: 10px 16px; font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 0.01em; }
@@ -74,6 +74,10 @@
   #rest td, #rest th { font-size: 12px; font-variant-numeric: tabular-nums; }
   #rest td:nth-child(1), #rest td:nth-child(3), #rest td:nth-child(4), #rest td:nth-child(5) { white-space: nowrap; }
   #rest tbody tr:nth-child(odd) { background: var(--hover); }
+  #rest tbody tr[data-id] { cursor: pointer; }
+  #rest tbody tr[data-id]:hover td { background: var(--hover); }
+  #rest tbody tr.sel td { background: rgba(142,99,201,0.28); }
+  #rest tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 #8e63c9; }
   .lim td:first-child { color: var(--muted); width: 90px; }
   .lim td:nth-child(3) { color: var(--muted); }
   .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 700; font-size: 12px; border: 1px solid currentColor; }
@@ -127,6 +131,7 @@ const NAMES = { moa: 'MOA-II 1.8 m', bc: 'B&C 0.6 m', one_metre: 'One Metre', oc
 const CARD = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 let cfg = { poll_seconds: 5, weather_stale_after_s: 600, warn_fraction: 0.8, timezone: 'Pacific/Auckland', closure_rules: {} };
 let observer = null, disp = null, wx = null, sv = null, lastImg = null, lastMask = null;
+let selId = null;   // queue target clicked in the list (its planned position drawn as a purple triangle)
 
 function esc(v) { return String(v ?? '–').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])); }
 function ago(iso) {
@@ -255,13 +260,25 @@ function drawSky() {
   // targets: the rest small, then next (tussock square) and current (Takapo circle) on top
   const blocks = currentAndNext();
   const pos = s => s ? altaz(s.ra_deg, s.dec_deg, t) : null;
-  if (disp && observer) {
+  if (disp && observer) {   // later targets where they are now: small grey dots
     for (const q of (disp.queue || []).slice(blocks.cur ? 1 : 2, 40)) {
       const p = pos(q.setup);
       if (!p || p.alt < 0) continue;
       const [x, y] = xy(p.alt, p.az).map(Math.round);
       out.push(`<circle cx="${x}" cy="${y}" r="5" fill="rgba(241,235,218,0.55)" stroke="#000" stroke-width="1"><title>${esc(q.setup.name)} ${hm(q.start_utc)} UTC</title></circle>`);
     }
+  }
+  // the queue target clicked in the list: a purple triangle where it will be at its planned start (the scheduler's
+  // altitude and azimuth at that time)
+  const pick = disp && selId ? (disp.queue || []).find(q => q.id === selId) : null;
+  if (selId && !pick) selId = null;
+  if (pick && pick.setup && pick.setup.alt_deg != null && pick.setup.alt_deg >= 0) {
+    const st = pick.setup, [x, y] = xy(st.alt_deg, st.az_deg).map(Math.round);
+    const pts = `${x},${y - 24} ${x + 21},${y + 13} ${x - 21},${y + 13}`;
+    out.push(`<polygon points="${pts}" fill="none" stroke="#000" stroke-width="10" stroke-linejoin="round" opacity="0.6"/>` +
+      `<polygon points="${pts}" fill="rgba(142,99,201,0.25)" stroke="var(--sky-purple)" stroke-width="6" stroke-linejoin="round"/>`);
+    const right = x < 760;
+    out.push(`<text x="${x + (right ? 32 : -32)}" y="${y + 8}" text-anchor="${right ? 'start' : 'end'}" font-size="26" font-weight="700" fill="var(--sky-purple)">${esc(st.name)} ${hm(pick.start_utc)}</text>`);
   }
   put('gRest', out.join('')); out = [];
   // alerts and targets of opportunity that jumped the queue (runner jumped_utc): a blinking red star
@@ -393,10 +410,11 @@ function drawSchedule() {
   const rest = (disp.queue || []).slice(1);
   put('restbody', rest.length ? rest.map(q => {
     const s = q.setup;
-    return `<tr><td>${hm(q.start_utc)}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
+    return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start"><td>${hm(q.start_utc)}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
       `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>`;
   }).join('') : '<tr><td colspan="7">None</td></tr>');
-  txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests.');
+  for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
+  txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests. Click a target to see where it will be at its start.');
   put('progs', Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
     .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join(''));
 }
@@ -446,7 +464,7 @@ function drawImage() {
     `<div class="legend"><span><span style="color:var(--takapo)">○</span> current</span><span><span style="color:var(--tussock)">□</span> next</span>` +
     `<span><span class="bad">★</span> alert jumped the queue</span><span><span style="color:var(--bad)">- - -</span> horizon limit</span>` +
     `<span>· · · Moon zone${disp && disp.sky && disp.sky.limits.min_moon_deg ? ' (' + disp.sky.limits.min_moon_deg + '°)' : ''}</span>` +
-    `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets</span></div>`);
+    `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets now</span><span><span style="color:var(--sky-purple)">△</span> clicked queue target, at its start</span></div>`);
 }
 
 async function poll() {
@@ -457,6 +475,14 @@ async function poll() {
   if (v) sv = v;
   draw();
 }
+$('restbody').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-id]');
+  if (!tr) return;
+  selId = selId === tr.dataset.id ? null : tr.dataset.id;
+  for (const r of $('restbody').rows) r.classList.toggle('sel', r.dataset.id === selId);
+  drawSky();
+});
+
 function clock() {
   const t = new Date();
   txt('clock', `${t.toISOString().slice(11, 19)} UTC · ${t.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`);
