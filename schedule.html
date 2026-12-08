@@ -406,7 +406,7 @@ function drawSchedule() {
   if (document.documentElement.style.getPropertyValue('--banner-h') !== bh) document.documentElement.style.setProperty('--banner-h', bh);
   if (!disp) {
     txt('action', 'no schedule');
-    txt('reason', 'schedule/dispatch_' + TEL + '.json not found');
+    txt('reason', `no schedule for the night of ${nightDate(new Date())} (schedule/${TEL}/)`);
     return;
   }
   const act = disp.action;
@@ -479,9 +479,21 @@ function drawImage() {
     `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets now</span><span><span style="color:var(--sky-purple)">△</span> clicked queue target, at its start</span></div>`);
 }
 
+// the night's schedule: schedule/<tel>/<date>_<tel>_schedule.json, date the local date of the start of the night (the
+// scheduler's rule: local solar time minus 12 h); the night before is tried around the change of date
+let LON = 170.465;
+const nightDate = (t, back = 0) => new Date(t.getTime() + (LON / 15 - 12) * 3600e3 - back * 86400e3).toISOString().slice(0, 10);
+async function getSchedule() {
+  const t = new Date();
+  for (const back of [0, 1]) {
+    const d = nightDate(t, back), s = await getJSON(`schedule/${TEL}/${d}_${TEL}_schedule.json`);
+    if (s) return s;
+  }
+  return null;
+}
 async function poll() {
   // keep the last good copy of each source: a failed or empty read never blanks the page (ages show staleness)
-  const [d, w, v] = await Promise.all([getJSON(`schedule/dispatch_${TEL}.json`), getJSON('weather_state.json'), getJSON('clouds/sky_view.json')]);
+  const [d, w, v] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json')]);
   if (d) disp = d;
   if (w) wx = w;
   if (v) sv = v;
@@ -507,7 +519,7 @@ function draw() {
   const c = await getJSON('config.json');
   if (c) cfg = { ...cfg, ...c };
   const m = await getJSON('model.json');
-  if (m && m.summit) observer = new Astronomy.Observer(m.summit.lat_deg, m.summit.lon_deg, m.summit.ground_m_asl);
+  if (m && m.summit) { observer = new Astronomy.Observer(m.summit.lat_deg, m.summit.lon_deg, m.summit.ground_m_asl); LON = m.summit.lon_deg; }
   $('title').textContent = `${NAMES[TEL] || TEL}: dynamic schedule (test)`;
   document.title = `Schedule ${NAMES[TEL] || TEL}`;
   await poll();
