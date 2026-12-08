@@ -98,7 +98,7 @@
   <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
   <canvas id="cloudc" width="1024" height="1024"></canvas>
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
-    <g id="gLim"></g><g id="gMoon"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gWind"></g></svg>
+    <g id="gLim"></g><g id="gMoon"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gWind"></g><g id="gCard"></g></svg>
 </div><div id="skyinfo"></div></div>
 <div id="right">
   <div class="card">
@@ -238,11 +238,6 @@ function drawSky() {
     ring(L.min_alt_deg, 'var(--sky-bad)', L.windshield && L.windshield.state === 'up' ? `Windshield up: limit ${L.min_alt_deg}°` : `Horizon limit ${L.min_alt_deg}°`, '14 8');
   }
   if (L.science_min_alt_deg != null) ring(L.science_min_alt_deg, '#cfc6ad', `Science limit ${L.science_min_alt_deg}° (alerts may go lower)`, '4 8');
-  // cardinal points
-  for (const [k, az] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) {
-    const [x, y] = xy(3.5, az);
-    out.push(`<text x="${x.toFixed(0)}" y="${(y + 10).toFixed(0)}" text-anchor="middle" font-size="30" font-weight="700" fill="#f1ebda">${k}</text>`);
-  }
   put('gLim', out.join('')); out = [];
   // Moon and its exclusion zone
   if (observer) {
@@ -341,7 +336,13 @@ function drawSky() {
   } else {
     txt('windv', 'no data'); txt('windd', wx && wx.updated_utc ? `last data ${ago(wx.updated_utc)} old` : ''); cls('windbox', 'warn');
   }
-  put('gWind', out.join(''));
+  put('gWind', out.join('')); out = [];
+  // cardinal points
+  for (const [k, az] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) {
+    const [x, y] = xy(3.5, az);
+    out.push(`<text x="${x.toFixed(0)}" y="${(y + 10).toFixed(0)}" text-anchor="middle" font-size="30" font-weight="700" fill="#f1ebda">${k}</text>`);
+  }
+  put('gCard', out.join(''));   // on top: the wind arrow is drawn beneath the cardinal points
   $('sky').classList.toggle('limit', lim.bad.length > 0 || (disp && disp.action === 'close'));
 }
 
