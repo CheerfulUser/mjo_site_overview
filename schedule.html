@@ -108,6 +108,7 @@
   #rest tbody tr.detail .kv td { white-space: normal; background: none; box-shadow: none; padding: 2px 4px; }
   .lim td:first-child { color: var(--muted); width: 90px; }
   .lim td:nth-child(3) { color: var(--muted); }
+  .progs td:first-child { white-space: nowrap; padding-right: 10px; }
   .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 700; font-size: 12px; border: 1px solid currentColor; }
   @media (max-width: 900px) {
     html, body { overflow: auto; }
@@ -145,7 +146,7 @@
   <div class="card"><h2>Remaining tonight</h2>
     <div class="tablewrap"><table id="rest"><thead><tr><th>Start (local)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table></div>
     <div class="status" id="restnote"></div></div>
-  <div class="card"><h2>Programme IDs (test)</h2><table><tbody id="progs"></tbody></table></div>
+  <div class="card"><h2>Programme IDs (test)</h2><table class="progs"><tbody id="progs"></tbody></table></div>
 </div>
 <script src="vendor/astronomy.browser.min.js"></script>
 <script>
@@ -210,6 +211,10 @@ function fromXY(x, y) {   // SVG coordinates to the view's alt/az (inverse of xy
   const r = Math.hypot(x - 500, y - 500);
   if (r > 500) return null;
   return { alt: 90 - r / 500 * 90, az: (Math.atan2(500 - x, 500 - y) * 180 / Math.PI + 360) % 360 };
+}
+function labelRight(x, text, fs, gap) {   // whether a marker's label fits to its right inside the view (else it goes left)
+  const w = String(text).length * fs * 0.6;   // bold system font: about 0.6 em a character
+  return x + gap + w <= 995 || (x - gap - w < 5 && x < 500);
 }
 function circlePts(alt0, az0, rad) {   // small circle of angular radius rad about (alt0, az0)
   const d = Math.PI / 180, p = [];
@@ -344,7 +349,7 @@ function drawSky() {
       out.push(`<rect x="${(x - 22).toFixed(1)}" y="${(y - 22).toFixed(1)}" width="44" height="44" fill="none" stroke="#000" stroke-width="10" opacity="0.6"/>`);
       out.push(`<rect x="${(x - 22).toFixed(1)}" y="${(y - 22).toFixed(1)}" width="44" height="44" fill="none" stroke="${col}" stroke-width="6"/>`);
     }
-    const right = x < 760;
+    const right = labelRight(x, s.name, 26, 36);
     out.push(`<text x="${(x + (right ? 36 : -36)).toFixed(0)}" y="${(y + 8).toFixed(0)}" text-anchor="${right ? 'start' : 'end'}" font-size="26" font-weight="700" fill="${col}">${esc(s.name)}</text>`);
   };
   if (blocks.nxt) mark(blocks.nxt.setup, 'nxt');
@@ -360,7 +365,7 @@ function drawSky() {
     const pts = `${x},${y - 24} ${x + 21},${y + 13} ${x - 21},${y + 13}`;
     out.push(`<polygon points="${pts}" fill="none" stroke="#000" stroke-width="10" stroke-linejoin="round" opacity="0.6"/>` +
       `<polygon points="${pts}" fill="rgba(142,99,201,0.25)" stroke="var(--sky-purple)" stroke-width="6" stroke-linejoin="round"/>`);
-    const right = x < 760;
+    const right = labelRight(x, st.name + ' 00:00', 26, 32);
     out.push(`<text x="${x + (right ? 32 : -32)}" y="${y + 8}" text-anchor="${right ? 'start' : 'end'}" font-size="26" font-weight="700" fill="var(--sky-purple)">${esc(st.name)} ${hm(pick.start_utc)}</text>`);
   }
   if (pick && pick.setup) {   // its current position: a green star
@@ -368,7 +373,7 @@ function drawSky() {
     if (p.alt >= 0) {
       const [x, y] = xy(p.alt, p.az).map(Math.round);
       out.push(`<polygon points="${star(x, y, 22)}" fill="var(--sky-green)" stroke="#000" stroke-width="3"><title>${esc(pick.setup.name)} now: alt ${p.alt.toFixed(0)}°</title></polygon>` +
-        `<text x="${x + (x < 760 ? 30 : -30)}" y="${y - 14}" text-anchor="${x < 760 ? 'start' : 'end'}" font-size="24" font-weight="700" fill="var(--sky-green)">${esc(pick.setup.name)} now</text>`);
+        `<text x="${x + (labelRight(x, pick.setup.name + ' now', 24, 30) ? 30 : -30)}" y="${y - 14}" text-anchor="${labelRight(x, pick.setup.name + ' now', 24, 30) ? 'start' : 'end'}" font-size="24" font-weight="700" fill="var(--sky-green)">${esc(pick.setup.name)} now</text>`);
     }
   }
   put('gPick', out.join('')); out = [];
@@ -401,7 +406,7 @@ function drawSky() {
     const [x, y] = xy(fp.alt, fp.az).map(Math.round), r = 18;
     for (const [c, w] of [['#000', 9], ['#ffffff', 4]])
       out.push(`<path d="M${x - r},${y}H${x + r}M${x},${y - r}V${y + r}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`);
-    const right = x < 760;
+    const right = labelRight(x, found.name, 24, 26);
     out.push(`<text x="${x + (right ? 26 : -26)}" y="${y - 12}" text-anchor="${right ? 'start' : 'end'}" font-size="24" font-weight="700" fill="#ffffff">${esc(found.name)}</text>`);
   }
   put('gFind', out.join('')); out = [];
