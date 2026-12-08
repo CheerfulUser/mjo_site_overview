@@ -234,6 +234,18 @@ function circlePts(alt0, az0, rad) {   // small circle of angular radius rad abo
   }
   return p.join(' ');
 }
+// a target's RA, Dec (deg) at time t: moving targets (NEOs and other solar-system objects) along their ephemeris track
+// from the scheduler (disp.tracks, by request id), so every position on the page is the real one at that moment
+function radecAt(s, t) {
+  const tr = s && s.id && disp && disp.tracks && disp.tracks[s.id];
+  if (!tr || !tr.mjd || tr.mjd.length < 2) return [s.ra_deg, s.dec_deg];
+  const m = +t / 86400e3 + 40587, M = tr.mjd;
+  let i = 1;
+  while (i < M.length - 1 && M[i] < m) i++;
+  const f = (m - M[i - 1]) / (M[i] - M[i - 1]);   // linear, extrapolated past the ends
+  const dra = ((tr.ra[i] - tr.ra[i - 1] + 540) % 360) - 180;
+  return [(((tr.ra[i - 1] + f * dra) % 360) + 360) % 360, tr.dec[i - 1] + f * (tr.dec[i] - tr.dec[i - 1])];
+}
 function altaz(ra, dec, t) {   // J2000 RA/Dec (deg) to alt/az now (no refraction), as the site monitor
   const at = Astronomy.MakeTime(t), rot = Astronomy.Rotation_EQJ_HOR(at, observer);
   const h = Astronomy.HorizonFromVector(Astronomy.RotateVector(rot, Astronomy.VectorFromSphere({ lat: dec, lon: ra, dist: 1 }, at)), '');
@@ -315,7 +327,7 @@ function drawSky() {
   put('gLsst', out.join('')); out = [];
   // targets: the rest small, then next (tussock square) and current (Takapo circle) on top
   const blocks = currentAndNext();
-  const pos = s => s ? altaz(s.ra_deg, s.dec_deg, t) : null;
+  const pos = s => s ? altaz(...radecAt(s, t), t) : null;
   if (disp && observer) {   // later targets where they are now: small grey dots
     for (const q of (disp.queue || []).slice(blocks.cur ? 1 : 2, 40)) {
       const p = pos(q.setup);
@@ -376,7 +388,7 @@ function drawSky() {
     out.push(`<text x="${x + (right ? 32 : -32)}" y="${y + 8}" text-anchor="${right ? 'start' : 'end'}" font-size="26" font-weight="700" fill="var(--sky-purple)">${esc(st.name)} ${hm(pick.start_utc)}</text>`);
   }
   if (pick && pick.setup) {   // its current position: a green star
-    const p = altaz(pick.setup.ra_deg, pick.setup.dec_deg, t);
+    const p = altaz(...radecAt(pick.setup, t), t);
     if (p.alt >= 0) {
       const [x, y] = xy(p.alt, p.az).map(Math.round);
       out.push(`<polygon points="${star(x, y, 22)}" fill="var(--sky-green)" stroke="#000" stroke-width="3"><title>${esc(pick.setup.name)} now: alt ${p.alt.toFixed(0)}°</title></polygon>` +
@@ -500,7 +512,7 @@ function observableNow(s, p, ext, lim) {   // reasons the target cannot be obser
 function nowRow(b) {   // the target at its current position: observable or not, altitude, cloud extinction, exposures under that cloud
   const s = b.setup;
   if (!observer) return null;
-  const p = altaz(s.ra_deg, s.dec_deg, nowT());
+  const p = altaz(...radecAt(s, nowT()), nowT());
   const o = p.alt >= 0 ? opacityAt(p.alt, p.az) : null;
   const ext = o != null && !Number.isNaN(o) ? -2.5 * Math.log10(Math.max(1 - o, 1e-3)) : null;
   const lim = sv && sv.clear_opacity ? -2.5 * Math.log10(1 - sv.clear_opacity) : null;
@@ -535,7 +547,7 @@ function altPlot(b, slot = 'planned slot') {   // the target's altitude through 
   const t0 = dark.length ? dark[0][0] : n0, t1 = dark.length ? dark[dark.length - 1][0] : n1;
   const X = t => l + (t - t0) / (t1 - t0) * (W - l - r), Y = a => top + (90 - Math.max(0, Math.min(90, a))) / 90 * (Hh - top - bot);
   const pts = [];
-  for (let k = 0; k <= 60; k++) { const t = t0 + k / 60 * (t1 - t0); pts.push(`${X(t).toFixed(1)},${Y(altaz(s.ra_deg, s.dec_deg, new Date(t)).alt).toFixed(1)}`); }
+  for (let k = 0; k <= 60; k++) { const t = t0 + k / 60 * (t1 - t0); pts.push(`${X(t).toFixed(1)},${Y(altaz(...radecAt(s, new Date(t)), new Date(t)).alt).toFixed(1)}`); }
   const L = sky.limits || {}, out = [];
   // the sky behind, as on the timeline: sunset colours to black when observing can begin, and back towards sunrise
   const gid = 'ap' + Array.from(String(s.name) + slot).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
@@ -578,17 +590,16 @@ function setupRows(b, started, now) {
     rows.push(['Telescope', `${esc(name(s.allocation.telescope))} <span class="status" title="${esc(full)}">(${esc(s.allocation.reason_short || full)})</span>`]);
   }
   rows.push(['Programme', `<b>${esc(s.programme_id)}</b> · ${esc(s.programme_name)} · priority ${esc(s.priority)}${s.too ? ' · <span class="warn">target of opportunity</span>' : ''}`]);
-  rows.push(['RA, Dec (J2000)', `<span class="exp">${esc(s.ra_hms)}  ${esc(s.dec_dms)}</span>` + (s.moving ? ' <span class="status">at start</span>' : '')]);
+  if (s.moving) {   // a moving target's position now, from its track (point here whatever the schedule's order)
+    const [ra, dec] = radecAt(s, nowT());
+    rows.push(['RA, Dec (J2000)', `<span class="exp">${hms(ra, true)}  ${hms(dec, false)}</span> <span class="warn">now, moving</span>`]);
+  } else rows.push(['RA, Dec (J2000)', `<span class="exp">${esc(s.ra_hms)}  ${esc(s.dec_dms)}</span>`]);
   if (s.moving) rows.push(['Rates', `<span class="exp">RA ${s.rate_ra_arcsec_min.toFixed(2)}″/min, Dec ${s.rate_dec_arcsec_min.toFixed(2)}″/min</span> <span class="warn">moving target</span>`]);
-  if (s.moving && b.start_utc && s.rate_ra_arcsec_min != null) {   // where it is now: a late start points here, not at the start position
-    const dt = (+nowT() - new Date(b.start_utc)) / 60000, d0 = s.dec_deg;
-    const ra = s.ra_deg + s.rate_ra_arcsec_min / 3600 / Math.cos(d0 * Math.PI / 180) * dt, dec = d0 + s.rate_dec_arcsec_min / 3600 * dt;
-    const moved = Math.hypot(s.rate_ra_arcsec_min, s.rate_dec_arcsec_min) * Math.abs(dt) / 60;
-    rows.push(['Position now', `<span class="exp">${hms(((ra % 360) + 360) % 360, true)}  ${hms(dec, false)}</span> <span class="status">(${moved.toFixed(1)}′ from the start position; point here)</span>`]);
-  }
   if (s.tracking) rows.push(['Tracking', s.tracking.mode === 'non-sidereal'
     ? `<b class="bad">Track non-sidereally</b> at RA ${s.rate_ra_arcsec_min.toFixed(2)}″/min, Dec ${s.rate_dec_arcsec_min.toFixed(2)}″/min`
-    : `<b>Sidereal</b>: exposures capped at ${s.tracking.trail_limit_s.toFixed(1)} s so it trails under ${s.tracking.max_trail_arcsec}″ (${s.tracking.rate_arcsec_min.toFixed(1)}″/min); stack them along its motion`]);
+    : s.tracking.trail_arcsec != null && s.tracking.trail_arcsec > s.tracking.max_trail_arcsec + 0.05
+      ? `<b>Sidereal</b>: <span class="warn">trails ${s.tracking.trail_arcsec.toFixed(1)}″ even at the shortest exposure (${s.tracking.longest_exposure_s} s at ${s.tracking.rate_arcsec_min.toFixed(1)}″/min; limit ${s.tracking.max_trail_arcsec.toFixed(1)}″, 2 FWHM)</span>; stack along its motion`
+      : `<b>Sidereal</b>: exposures capped at ${(s.tracking.longest_exposure_s ?? s.tracking.trail_limit_s).toFixed(1)} s so it trails under ${s.tracking.max_trail_arcsec.toFixed(1)}″, 2 FWHM (${s.tracking.rate_arcsec_min.toFixed(1)}″/min); stack them along its motion`]);
   if (b.pointing_hms && b.covers_names && b.covers_names.length) rows.push(['Pointing centre', `<span class="exp">${esc(b.pointing_hms[0])}  ${esc(b.pointing_hms[1])}</span> <span class="status">(also covers ${esc(b.covers_names.join(', '))})</span>`]);
   if (s.magnitude != null) rows.push(['Magnitude', s.magnitude.toFixed(1)]);
   rows.push(['Exposures', expText(s)]);
@@ -721,7 +732,8 @@ function drawSchedule() {
   put('restbody', (rest.length ? rest.map(q => {
     const s = q.setup;
     return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
-      `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>` +
+      `${(() => { if (!s.moving) return `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td>`;
+        const [ra, dec] = radecAt(s, nowT()); return `<td title="now">${hms(ra, true).slice(0, 8)}</td><td title="now">${hms(dec, false)}</td>`; })()}<td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>` +
       (q.id === selId ? `<tr class="detail"><td colspan="7">${setupRows(q, false, true)}${altPlot(q)}</td></tr>` : '');
   }).join('') : darkQueue ? '' : '<tr><td colspan="7">None</td></tr>') + darkQueue);
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
