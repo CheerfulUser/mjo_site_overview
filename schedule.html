@@ -126,7 +126,7 @@
   <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
   <canvas id="cloudc" width="1024" height="1024"></canvas>
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
-    <g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gPick"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
+    <g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gPick"></g><g id="gTel"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
 </div><div id="skyinfo"></div>
   <div id="findbox"><form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Find target" aria-label="Find on the sky">
     <button class="btn" type="submit">Find</button><button class="btn" type="button" id="findclear" title="Clear the marker">×</button></form>
@@ -405,6 +405,14 @@ function drawSky() {
     out.push(`<text x="${x + (right ? 26 : -26)}" y="${y - 12}" text-anchor="${right ? 'start' : 'end'}" font-size="24" font-weight="700" fill="#ffffff">${esc(found.name)}</text>`);
   }
   put('gFind', out.join('')); out = [];
+  // the telescope's live position: a white x (only while its telemetry is live)
+  const tp = telLive();
+  if (tp && tp.alt_deg >= 0) {
+    const [x, y] = xy(tp.alt_deg, tp.az_deg).map(Math.round), r = 14;
+    for (const [c, w] of [['#000', 8], ['#ffffff', 3.5]])
+      out.push(`<path d="M${x - r},${y - r}L${x + r},${y + r}M${x - r},${y + r}L${x + r},${y - r}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`);
+  }
+  put('gTel', out.join('')); out = [];
   // cloud extinction at the found point, red over the scheduler's limit (the outline's opacity)
   let cloudTxt = '';
   if (fp && fp.alt >= 0) {
@@ -623,7 +631,7 @@ function drawSchedule() {
   // the scheduler's reason in words; none beside CLOSE when the banner already gives the weather limits
   txt('reason', act === 'close' && lim.bad.length ? '' : [].concat(disp.reason || []).map(words).join(', '));
   const stale = (Date.now() - new Date(disp.utc)) / 1000 > 120;
-  put('updated', `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${agoSpan(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + agoSpan(disp.pool_built_utc) + ' ago' : '–'} · advice only, nothing here commands the telescope`);
+  put('updated', `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${agoSpan(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + agoSpan(disp.pool_built_utc) + ' ago' : '–'}`);
   const { cur, nxt } = currentAndNext();
   put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
   put('nxtbody', nxt ? setupRows(nxt, false, true) : '<div class="status">Nothing more planned tonight</div>');
@@ -711,7 +719,7 @@ function drawImage() {
   const age = (Date.now() - new Date(sv.utc)) / 1000;
   put('skyinfo', `<b>All-sky camera</b> ${hm(sv.utc)} UTC (${agoSpan(sv.utc)} ago${age > 300 ? ', <span class="bad">stale</span>' : ''})` +
     (maskOk ? '' : '<br><span class="warn">no cloud map (twilight or daylight)</span>') +
-    `<div class="legend"><span><span style="color:var(--takapo)">○</span> current</span><span><span style="color:var(--tussock)">□</span> next</span>` +
+    `<div class="legend"><span><span style="color:var(--takapo)">○</span> current</span><span><span style="color:var(--tussock)">□</span> next</span>${telLive() ? '<span><b>×</b> telescope (live)</span>' : ''}` +
     `<span><span class="bad">★</span> alert jumped the queue</span><span><span style="color:var(--bad)">- - -</span> horizon limit</span>` +
     `<span>· · · Moon zone${disp && disp.sky && disp.sky.limits.min_moon_deg ? ' (' + disp.sky.limits.min_moon_deg + '°)' : ''}</span>` +
     `<span><label><input type="checkbox" id="lsstOn" ${lsstOn ? 'checked' : ''}> <span style="color:var(--sky-lsst)">⬠</span> LSST fields${lsst ? ` (${lsst.visits.length}, last ${hm(lsst.visits.length ? lsst.visits[0].obs_utc : null)} UTC)` : ''}</label></span>` +
@@ -730,10 +738,25 @@ async function getSchedule() {
   }
   return null;
 }
+// live telescope position: the site's telescope feed (telescope_state.json) where it has this telescope, else the
+// telescope's own status file (status/<tel>/<date>_<tel>_status.json, synced every 5 s); live while no older than
+// telescope_stale_after_s
+let telFeed = null, telStatus = null;
+async function getTelStatus() {
+  for (const back of [0, 1]) { const s = await getJSON(`status/${TEL}/${nightDate(new Date(), back)}_${TEL}_status.json`); if (s) return s; }
+  return null;
+}
+function telLive() {
+  const f = telFeed && telFeed.telescopes && telFeed.telescopes[TEL];
+  const p = f ? { ...f, utc: f.utc || f.updated_utc || telFeed.updated_utc } : telStatus;
+  if (!p || !p.utc || p.alt_deg == null || p.az_deg == null) return null;
+  return (Date.now() - new Date(p.utc)) / 1000 <= (cfg.telescope_stale_after_s ?? 120) ? p : null;
+}
 async function poll() {
   // keep the last good copy of each source: a failed or empty read never blanks the page (ages show staleness)
-  const [d, w, v, l] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json'),
-    lsstOn ? getJSON('lsst/footprint.json') : Promise.resolve(null)]);
+  const [d, w, v, l, tf, ts] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json'),
+    lsstOn ? getJSON('lsst/footprint.json') : Promise.resolve(null), getJSON('telescope_state.json'), getTelStatus()]);
+  telFeed = tf; telStatus = ts;   // not kept when missing: an old position is not live
   if (l) lsst = l;
   if (d) disp = d;
   if (w) wx = w;
