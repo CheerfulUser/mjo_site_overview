@@ -47,7 +47,7 @@
   #windbox.warn { border-color: var(--warn); } #windbox.bad { border-color: var(--bad); border-width: 3px; }
   #windbox.bad .v { color: var(--bad); } #windbox.warn .v { color: var(--warn); }
   #left { position: relative; }
-  #findbox { position: absolute; right: 12px; bottom: 12px; z-index: 2; width: min(300px, 34%); padding: 8px 10px; border-radius: 6px;
+  #findbox { position: absolute; right: 12px; bottom: 12px; z-index: 2; width: min(190px, 20%); padding: 8px 10px; border-radius: 6px;
              background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--card-edge); box-shadow: 0 1px 4px rgba(0,0,0,0.25); }
   #findform { display: flex; gap: 4px; }
   #findq { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--panel-solid); border: 1px solid var(--btn-line); border-radius: 4px; padding: 2px 6px; }
@@ -106,7 +106,7 @@
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
     <g id="gLim"></g><g id="gMoon"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
 </div><div id="skyinfo"></div>
-  <div id="findbox"><form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Target, star, planet or RA Dec" aria-label="Find on the sky">
+  <div id="findbox"><form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Find target or RA Dec" aria-label="Find on the sky">
     <button class="btn" type="submit">Find</button><button class="btn" type="button" id="findclear" title="Clear the marker">×</button></form>
     <div id="findres" class="status"></div></div></div>
 <div id="right">
@@ -548,7 +548,7 @@ $('restbody').addEventListener('click', e => {
 });
 
 // ---------- find: a target, star, planet or coordinates marked on the sky with a '+' ----------
-let found = null, starNames = null, deepNames = null;
+let found = null, starNames = null, deepNames = null, simbadNames = null;
 const GREEK = { alpha: 'alp', beta: 'bet', gamma: 'gam', delta: 'del', epsilon: 'eps', zeta: 'zet', eta: 'eta', theta: 'the',
   iota: 'iot', kappa: 'kap', lambda: 'lam', mu: 'mu', nu: 'nu', xi: 'xi', omicron: 'omi', pi: 'pi', rho: 'rho', sigma: 'sig',
   tau: 'tau', upsilon: 'ups', phi: 'phi', chi: 'chi', psi: 'psi', omega: 'ome', 'α': 'alp', 'β': 'bet', 'γ': 'gam', 'δ': 'del',
@@ -588,6 +588,10 @@ async function resolveTarget(q) {
   const key = n.replace(/^([a-zα-ω]+)(\d?)\s+/, (m, g, d) => (GREEK[g] || g) + d + ' ').replace(/^hr\s*/, 'hr ');
   const star = starNames.find(x => x[4].includes(key));
   if (star) return { name: star[0].replace(/\s+/g, ' '), where: `bright star, V ${star[3]}`, ra: star[1], dec: star[2] };
+  // named objects from SIMBAD ('fornax a', 'canopus', 'large magellanic cloud', 'pleiades')
+  if (!simbadNames) { const d = await getJSON('sky/simbad_names.json'); simbadNames = d ? d.objects : []; }
+  const named = simbadNames.find(x => x[4][0] === n) || (n.length >= 4 ? simbadNames.find(x => x[4][0].startsWith(n)) : null);
+  if (named) return { name: named[0], where: 'SIMBAD', ra: named[1], dec: named[2] };
   // deep sky: NGC 2000.0 (NGC, IC, Messier and common names such as 'omega nebula', '47 tuc')
   if (!deepNames) { const d = await getJSON('sky/deep_names.json'); deepNames = d ? d.objects : []; }
   const deep = deepNames.find(x => x[4].includes(n) || x[4].includes(n.replace(/\s+/g, '')));
@@ -604,7 +608,7 @@ async function sesame(q) {
     if (!ra || !dec) return null;
     return { name: on ? on.textContent.replace(/\s+/g, ' ').trim() : q.trim(), where: 'SIMBAD', ra: +ra.textContent, dec: +dec.textContent };
   } catch (e) {
-    return { error: 'not in the local lists, and SIMBAD cannot be reached from this page (the web server blocks it)' };
+    return null;   // blocked by the web server's content policy (or offline): not found
   } finally { clearTimeout(timer); }
 }
 $('findform').addEventListener('submit', async e => {
@@ -613,8 +617,7 @@ $('findform').addEventListener('submit', async e => {
   if (!q.trim()) return;
   put('findres', 'Looking up …');
   found = await resolveTarget(q);
-  if (found && found.error) { put('findres', `<span class="below">Not found</span>: ${esc(found.error)}`); found = null; drawSky(); return; }
-  if (!found) put('findres', `<span class="below">Not found</span>: try a target in tonight's schedule, a planet, a star (alpha Car, HR 2326) or RA Dec`);
+  if (!found) put('findres', '<span class="below">Not found on list</span>');
   drawSky();
 });
 $('findclear').onclick = () => { found = null; $('findq').value = ''; put('findres', ''); drawSky(); };
