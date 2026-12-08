@@ -93,7 +93,8 @@
 <div id="left"><div id="windbox"><div class="status">Wind</div><div class="v" id="windv">–</div><div id="windd" class="status"></div></div><div id="sky">
   <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
   <canvas id="cloudc" width="1024" height="1024"></canvas>
-  <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
+  <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
+    <g id="gLim"></g><g id="gMoon"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gWind"></g></svg>
 </div><div id="skyinfo"></div></div>
 <div id="right">
   <div class="card">
@@ -106,7 +107,7 @@
   <div class="card big" id="cur"><h2><svg class="mark" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>Current target</h2><div id="curbody"></div></div>
   <div class="card big" id="nxt"><h2><svg class="mark" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--tussock)" stroke-width="2.5"/></svg>Next target</h2><div id="nxtbody"></div></div>
   <div class="card"><h2>Remaining tonight</h2>
-    <table id="rest"><thead><tr><th>Start (UTC)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody></tbody></table>
+    <table id="rest"><thead><tr><th>Start (UTC)</th><th>Target</th><th>Prog.</th><th>RA</th><th>Dec</th><th>Exposures</th><th>Alt</th></tr></thead><tbody id="restbody"></tbody></table>
     <div class="status" id="restnote"></div></div>
   <div class="card"><h2>Programme IDs (test)</h2><table><tbody id="progs"></tbody></table></div>
 </div>
@@ -133,6 +134,13 @@ function ago(iso) {
   return s < 120 ? `${s.toFixed(0)} s` : s < 7200 ? `${(s / 60).toFixed(0)} min` : `${(s / 3600).toFixed(1)} h`;
 }
 const hm = iso => iso ? iso.slice(11, 16) : '–';
+// quiet updates: an element is rewritten only when its content changes; ages tick in their own spans
+const shown = {};
+function put(id, html) { if (shown[id] !== html) { $(id).innerHTML = html; shown[id] = html; } }
+function txt(id, t) { const e = $(id); if (e.textContent !== t) e.textContent = t; }
+function cls(id, c) { const e = $(id); if (e.className !== c) e.className = c; }
+const agoSpan = iso => `<span class="ago" data-t="${esc(iso)}"></span>`;
+function tickAgo() { for (const e of document.querySelectorAll('.ago')) { const v = ago(e.dataset.t); if (e.textContent !== v) e.textContent = v; } }
 const local = d => d.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour: '2-digit', minute: '2-digit', hour12: false });
 async function getJSON(path) {
   try { const r = await fetch(path + (path.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' }); return r.ok ? await r.json() : null; }
@@ -168,7 +176,7 @@ function circlePts(alt0, az0, rad) {   // small circle of angular radius rad abo
     const bb = b * d;
     const la2 = Math.asin(Math.sin(la) * Math.cos(r) + Math.cos(la) * Math.sin(r) * Math.cos(bb));
     const lo2 = lo + Math.atan2(Math.sin(bb) * Math.sin(r) * Math.cos(la), Math.cos(r) - Math.sin(la) * Math.sin(la2));
-    p.push(xy(la2 / d, lo2 / d).map(v => v.toFixed(1)).join(','));
+    p.push(xy(la2 / d, lo2 / d).map(Math.round).join(','));
   }
   return p.join(' ');
 }
@@ -204,13 +212,14 @@ function limitState() {
     rows.push(['Rain', rr == null ? '–' : rr > 0 ? `${rr.toFixed(1)} mm/h` : 'none', 'closes on any rain', lvl]);
     if (!stale && lvl === 'bad') bad.push('rain');
   }
-  if (stale) bad.unshift(`weather data ${wx && wx.updated_utc ? ago(wx.updated_utc) + ' old' : 'missing'}: limits cannot be checked`);
+  if (stale) bad.unshift(`weather data ${wx && wx.updated_utc ? `over ${Math.round(cfg.weather_stale_after_s / 60)} min old` : 'missing'}: limits cannot be checked`);
   return { rows, bad, warn, stale, rule };
 }
 
 // ---------- drawing ----------
 function drawSky() {
-  const t = nowT(), L = (disp && disp.sky && disp.sky.limits) || {}, out = [];
+  const t = nowT(), L = (disp && disp.sky && disp.sky.limits) || {};
+  let out = [];
   const lim = limitState();
   // altitude limits
   const ring = (alt, cls, txt, dash) => {
@@ -229,6 +238,7 @@ function drawSky() {
     const [x, y] = xy(3.5, az);
     out.push(`<text x="${x.toFixed(0)}" y="${(y + 10).toFixed(0)}" text-anchor="middle" font-size="30" font-weight="700" fill="#f1ebda">${k}</text>`);
   }
+  put('gLim', out.join('')); out = [];
   // Moon and its exclusion zone
   if (observer) {
     const m = moonNow(t);
@@ -236,11 +246,12 @@ function drawSky() {
       if (L.min_moon_deg) {
         out.push(`<polygon points="${circlePts(m.alt, m.az, L.min_moon_deg)}" fill="rgba(232,228,214,0.10)" stroke="#e8e4d6" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round" clip-path="url(#horizon)"/>`);
       }
-      const [mx, my] = xy(m.alt, m.az);
+      const [mx, my] = xy(m.alt, m.az).map(Math.round);
       out.push(`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="14" fill="#f4f1e6" stroke="#000" stroke-width="2"/>`);
       out.push(`<text x="${mx.toFixed(0)}" y="${(my + 40).toFixed(0)}" text-anchor="middle" font-size="20" fill="#f4f1e6">Moon ${(100 * m.illum).toFixed(0)}%</text>`);
     }
   }
+  put('gMoon', out.join('')); out = [];
   // targets: the rest small, then next (tussock square) and current (Takapo circle) on top
   const blocks = currentAndNext();
   const pos = s => s ? altaz(s.ra_deg, s.dec_deg, t) : null;
@@ -248,10 +259,11 @@ function drawSky() {
     for (const q of (disp.queue || []).slice(blocks.cur ? 1 : 2, 40)) {
       const p = pos(q.setup);
       if (!p || p.alt < 0) continue;
-      const [x, y] = xy(p.alt, p.az);
-      out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="rgba(241,235,218,0.55)" stroke="#000" stroke-width="1"><title>${esc(q.setup.name)} ${hm(q.start_utc)} UTC</title></circle>`);
+      const [x, y] = xy(p.alt, p.az).map(Math.round);
+      out.push(`<circle cx="${x}" cy="${y}" r="5" fill="rgba(241,235,218,0.55)" stroke="#000" stroke-width="1"><title>${esc(q.setup.name)} ${hm(q.start_utc)} UTC</title></circle>`);
     }
   }
+  put('gRest', out.join('')); out = [];
   // alerts and targets of opportunity that jumped the queue (runner jumped_utc): a blinking red star
   const star = (x, y, R) => {
     const p = [];
@@ -266,14 +278,15 @@ function drawSky() {
     for (const q of jumped) {
       const p = pos(q.setup);
       if (!p || p.alt < -2) continue;
-      const [x, y] = xy(Math.max(p.alt, 0), p.az);
-      out.push(`<polygon class="jump" style="animation-delay:-${Date.now() % 800}ms" points="${star(x, y, 20)}" fill="var(--sky-bad)" stroke="#000" stroke-width="2.5"><title>${esc(q.setup.name)} jumped the queue at ${hm(q.jumped_utc)} UTC</title></polygon>`);
+      const [x, y] = xy(Math.max(p.alt, 0), p.az).map(Math.round);
+      out.push(`<polygon class="jump" points="${star(x, y, 20)}" fill="var(--sky-bad)" stroke="#000" stroke-width="2.5"><title>${esc(q.setup.name)} jumped the queue at ${hm(q.jumped_utc)} UTC</title></polygon>`);
     }
   }
+  put('gJump', out.join('')); out = [];
   const mark = (s, kind) => {
     const p = pos(s);
     if (!p || p.alt < -2) return;
-    const [x, y] = xy(Math.max(p.alt, 0), p.az);
+    const [x, y] = xy(Math.max(p.alt, 0), p.az).map(Math.round);
     const col = kind === 'cur' ? 'var(--sky-takapo)' : 'var(--sky-tussock)';
     if (kind === 'cur') {
       out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="26" fill="none" stroke="#000" stroke-width="10" opacity="0.6"/>`);
@@ -287,6 +300,7 @@ function drawSky() {
   };
   if (blocks.nxt) mark(blocks.nxt.setup, 'nxt');
   if (blocks.cur) mark(blocks.cur.setup, 'cur');
+  put('gMarks', out.join('')); out = [];
   // wind: an arrow from the edge at the direction it blows from, toward the centre
   if (wx && wx.wind_speed_kmh != null && wx.wind_dir_deg != null) {
     const lvl = lim.stale ? 'warn' : lim.rows.filter(r => r[0] === 'Wind' || r[0] === 'Gust').reduce((a, r) => r[3] === 'bad' ? 'bad' : (a === 'bad' ? a : r[3] === 'warn' ? 'warn' : a), 'ok');
@@ -299,14 +313,14 @@ function drawSky() {
       out.push(`<polyline points="${hx.toFixed(1)},${hy.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)} ${kx.toFixed(1)},${ky.toFixed(1)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`);
     }
     const gust = wx.wind_gust_kmh != null ? `, gust ${wx.wind_gust_kmh.toFixed(0)}` : '';
-    $('windv').textContent = `${wx.wind_speed_kmh.toFixed(0)} km/h${gust}`;
-    $('windd').textContent = `from ${CARD[Math.round(wx.wind_dir_deg / 22.5) % 16]} (${wx.wind_dir_deg.toFixed(0)}°)` +
-      (lim.rule.wind_speed_kmh != null ? ` · limit ${lim.rule.wind_speed_kmh}${lim.rule.wind_gust_kmh != null ? ', gust ' + lim.rule.wind_gust_kmh : ''} km/h` : '') + (lim.stale ? ' · stale' : '');
-    $('windbox').className = lvl === 'ok' ? '' : lvl;
+    txt('windv', `${wx.wind_speed_kmh.toFixed(0)} km/h${gust}`);
+    txt('windd', `from ${CARD[Math.round(wx.wind_dir_deg / 22.5) % 16]} (${wx.wind_dir_deg.toFixed(0)}°)` +
+      (lim.rule.wind_speed_kmh != null ? ` · limit ${lim.rule.wind_speed_kmh}${lim.rule.wind_gust_kmh != null ? ', gust ' + lim.rule.wind_gust_kmh : ''} km/h` : '') + (lim.stale ? ' · stale' : ''));
+    cls('windbox', lvl === 'ok' ? '' : lvl);
   } else {
-    $('windv').textContent = 'no data'; $('windd').textContent = ''; $('windbox').className = 'warn';
+    txt('windv', 'no data'); txt('windd', ''); cls('windbox', 'warn');
   }
-  $('ov').innerHTML = `<defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>` + out.join('');
+  put('gWind', out.join(''));
   $('sky').classList.toggle('limit', lim.bad.length > 0 || (disp && disp.action === 'close'));
 }
 
@@ -340,48 +354,51 @@ function setupRows(b, started) {
   return `<div class="target">${esc(s.name)}${jump}</div><table class="kv"><tbody>` + rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('') + '</tbody></table>';
 }
 
+// the scheduler's reasons in words
+const words = r => String(r).replace(/^wind_speed_kmh (\S+) > (\S+)/, 'wind $1 km/h (limit $2)').replace(/^wind_gust_kmh (\S+) > (\S+)/, 'gust $1 km/h (limit $2)')
+  .replace(/^humidity_pct (\S+) > (\S+)/, 'humidity $1 % (limit $2)').replace(/^weather state \d+ s old/, 'weather data stale');
+
 function drawSchedule() {
   const lim = limitState();
-  $('limits').innerHTML = lim.rows.map(([n, v, l, lvl]) => `<tr><td>${n}</td><td class="${lvl === 'ok' ? 'ok' : lvl}">${v}</td><td>${l}</td></tr>`).join('') +
-    `<tr><td>Weather</td><td class="${lim.stale ? 'bad' : 'ok'}">${wx && wx.updated_utc ? 'updated ' + ago(wx.updated_utc) + ' ago' : 'no data'}</td><td>${esc(lim.rule.source || '')}</td></tr>`;
+  put('limits', lim.rows.map(([n, v, l, lvl]) => `<tr><td>${n}</td><td class="${lvl === 'ok' ? 'ok' : lvl}">${v}</td><td>${l}</td></tr>`).join('') +
+    `<tr><td>Weather</td><td class="${lim.stale ? 'bad' : 'ok'}">${wx && wx.updated_utc ? 'updated ' + agoSpan(wx.updated_utc) + ' ago' : 'no data'}</td><td>${esc(lim.rule.source || '')}</td></tr>`);
   // banner: weather limits first, then any other reason the scheduler closes
   const b = $('banner');
   const closeReasons = disp && disp.action === 'close' ? [].concat(disp.reason || []) : [];
   if (lim.bad.length || closeReasons.length) {
-    b.className = 'bad';
-    b.innerHTML = `WEATHER LIMIT: CLOSE ${esc(NAMES[TEL] || TEL)}` +
-      `<span class="sub">${esc(lim.bad.join(' · ') || closeReasons.join(' · '))}</span>`;
+    cls('banner', 'bad');
+    put('banner', `WEATHER LIMIT: CLOSE ${esc(NAMES[TEL] || TEL)}` +
+      `<span class="sub">${esc(lim.bad.join(' · ') || closeReasons.map(words).join(' · '))}</span>`);
   } else if (lim.warn.length) {
-    b.className = 'warn';
-    b.innerHTML = `Approaching weather limit<span class="sub">${esc(lim.warn.join(' · '))}</span>`;
-  } else { b.className = ''; b.innerHTML = ''; }
-  document.documentElement.style.setProperty('--banner-h', b.offsetHeight + 'px');
+    cls('banner', 'warn');
+    put('banner', `Approaching weather limit<span class="sub">${esc(lim.warn.join(' · '))}</span>`);
+  } else { cls('banner', ''); put('banner', ''); }
+  const bh = b.offsetHeight + 'px';
+  if (document.documentElement.style.getPropertyValue('--banner-h') !== bh) document.documentElement.style.setProperty('--banner-h', bh);
   if (!disp) {
-    $('action').textContent = 'no schedule';
-    $('reason').textContent = 'schedule/dispatch_' + TEL + '.json not found';
+    txt('action', 'no schedule');
+    txt('reason', 'schedule/dispatch_' + TEL + '.json not found');
     return;
   }
   const act = disp.action;
-  $('action').textContent = act.toUpperCase();
-  $('action').className = 'pill ' + (act === 'close' || act === 'abort' ? 'bad' : act === 'idle' ? 'warn' : '');
+  txt('action', act.toUpperCase());
+  cls('action', 'pill ' + (act === 'close' || act === 'abort' ? 'bad' : act === 'idle' ? 'warn' : ''));
   // the scheduler's reason in words; none beside CLOSE when the banner already gives the weather limits
-  const words = r => String(r).replace(/^wind_speed_kmh (\S+) > (\S+)/, 'wind $1 km/h (limit $2)').replace(/^wind_gust_kmh (\S+) > (\S+)/, 'gust $1 km/h (limit $2)')
-    .replace(/^humidity_pct (\S+) > (\S+)/, 'humidity $1 % (limit $2)').replace(/^weather state (\d+) s old/, (m, n) => `weather data ${ago(new Date(Date.now() - 1000 * n).toISOString())} old`);
-  $('reason').textContent = act === 'close' && limitState().bad.length ? '' : [].concat(disp.reason || []).map(words).join(', ');
+  txt('reason', act === 'close' && lim.bad.length ? '' : [].concat(disp.reason || []).map(words).join(', '));
   const stale = (Date.now() - new Date(disp.utc)) / 1000 > 120;
-  $('updated').innerHTML = `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${ago(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + ago(disp.pool_built_utc) + ' ago' : '–'} · advice only, nothing here commands the telescope`;
+  put('updated', `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${agoSpan(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + agoSpan(disp.pool_built_utc) + ' ago' : '–'} · advice only, nothing here commands the telescope`);
   const { cur, nxt } = currentAndNext();
-  $('curbody').innerHTML = cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).join(', ')) : ''}</div>`;
-  $('nxtbody').innerHTML = nxt ? setupRows(nxt, false) : '<div class="status">Nothing more planned tonight</div>';
+  put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
+  put('nxtbody', nxt ? setupRows(nxt, false) : '<div class="status">Nothing more planned tonight</div>');
   const rest = (disp.queue || []).slice(1);
-  $('rest').tBodies[0].innerHTML = rest.length ? rest.map(q => {
+  put('restbody', rest.length ? rest.map(q => {
     const s = q.setup;
     return `<tr><td>${hm(q.start_utc)}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
       `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>`;
-  }).join('') : '<tr><td colspan="7">None</td></tr>';
-  $('restnote').textContent = 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests.';
-  $('progs').innerHTML = Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
-    .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join('');
+  }).join('') : '<tr><td colspan="7">None</td></tr>');
+  txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests.');
+  put('progs', Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
+    .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join(''));
 }
 
 let cloudImg = null;
@@ -400,7 +417,7 @@ function paintCloud(im) {   // the mask's alpha in the theme's cloud colour, dra
 }
 
 function drawImage() {
-  if (!sv) { $('skyinfo').textContent = 'No all-sky frame yet'; return; }
+  if (!sv) { put('skyinfo', 'No all-sky frame yet'); return; }
   if (sv.utc !== lastImg) {   // load and decode behind the shown frame, then bring it forward: never a blank frame
     lastImg = sv.utc;
     const want = sv.utc, url = sv.image + '?t=' + encodeURIComponent(sv.utc);
@@ -423,13 +440,13 @@ function drawImage() {
     im.src = `${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)}`;
   }
   const age = (Date.now() - new Date(sv.utc)) / 1000;
-  $('skyinfo').innerHTML = `<b>All-sky camera</b> ${hm(sv.utc)} UTC (${ago(sv.utc)} ago${age > 300 ? ', <span class="bad">stale</span>' : ''})<br>North up, east left<br>` +
+  put('skyinfo', `<b>All-sky camera</b> ${hm(sv.utc)} UTC (${agoSpan(sv.utc)} ago${age > 300 ? ', <span class="bad">stale</span>' : ''})<br>North up, east left<br>` +
     (maskOk ? `cloud outlined where opacity ≥ ${sv.clear_opacity}${sv.cloud_fraction != null ? ` (${(100 * sv.cloud_fraction).toFixed(0)}% of the sky)` : ''}` :
       '<span class="warn">no cloud map (twilight or daylight)</span>') +
     `<div class="legend"><span><span style="color:var(--takapo)">○</span> current</span><span><span style="color:var(--tussock)">□</span> next</span>` +
     `<span><span class="bad">★</span> alert jumped the queue</span><span><span style="color:var(--bad)">- - -</span> horizon limit</span>` +
     `<span>· · · Moon zone${disp && disp.sky && disp.sky.limits.min_moon_deg ? ' (' + disp.sky.limits.min_moon_deg + '°)' : ''}</span>` +
-    `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets</span></div>`;
+    `<span><span style="color:var(--warn)">▢</span> cloud</span><span>grey dots: later targets</span></div>`);
 }
 
 async function poll() {
@@ -440,10 +457,12 @@ async function poll() {
   if (v) sv = v;
   draw();
 }
-function draw() {
+function clock() {
   const t = new Date();
-  $('clock').textContent = `${t.toISOString().slice(11, 19)} UTC · ${t.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`;
-  drawSchedule(); drawImage(); drawSky();
+  txt('clock', `${t.toISOString().slice(11, 19)} UTC · ${t.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`);
+}
+function draw() {
+  clock(); drawSchedule(); drawImage(); drawSky(); tickAgo();
 }
 
 (async () => {
@@ -455,9 +474,8 @@ function draw() {
   document.title = `Schedule ${NAMES[TEL] || TEL}`;
   await poll();
   setInterval(poll, 1000 * (cfg.poll_seconds || 5));
-  setInterval(() => {   // the clock and the sky overlay every second: targets and the Moon move smoothly between polls
-    $('clock').textContent = `${new Date().toISOString().slice(11, 19)} UTC · ${new Date().toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`;
-    drawSky();
+  setInterval(() => {   // every second: the clock, the ages and the sky overlay (only what moved is rewritten)
+    clock(); drawSky(); tickAgo();
   }, 1000);
 })();
 </script>
