@@ -917,7 +917,13 @@ function drawTimeline() {
   const [t0, t1] = sunsetSunrise(n0, n1);   // the bar runs sunset to sunrise; idle counts from the start of the observing night
   const tn = Math.round(+nowT() / 30e3) * 30e3, f = t => Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
   const P = t => (f(t) * 100).toFixed(2) + '%', W = (a, e) => ((f(e) - f(a)) * 100).toFixed(2) + '%', hm = t => local(new Date(t)).slice(0, 5);
-  const out = [];
+  // the sky behind: sunset colours fading to black when observing can begin, and back again towards sunrise
+  const glow = ['#f2a65e', '#c4607a', '#4a3a78', '#000000'];
+  const grad = (id, cs) => `<linearGradient id="${id}">${cs.map((c, k) => `<stop offset="${k / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const out = [`<defs>${grad('tlDusk', glow)}${grad('tlDawn', [...glow].reverse())}</defs>`,
+    `<rect x="0" y="0" width="${W(t0, n0)}" height="100%" fill="url(#tlDusk)" data-tip="Dusk ${hm(t0)}–${hm(n0)}"/>`,
+    `<rect x="${P(n0)}" y="0" width="${W(n0, n1)}" height="100%" fill="#000000" data-tip="Night ${hm(n0)}–${hm(n1)}"/>`,
+    `<rect x="${P(n1)}" y="0" width="${W(n1, t1)}" height="100%" fill="url(#tlDawn)" data-tip="Dawn ${hm(n1)}–${hm(t1)}"/>`];
   if (tn > n0) out.push(`<rect x="${P(n0)}" y="0" width="${W(n0, Math.min(tn, n1))}" height="100%" fill="${TL.idle}" data-tip="Idle"/>`);   // the night so far
   const blocks = [...(disp.tonight || [])];
   if (disp.block && (disp.action === 'start' || disp.action === 'continue') && disp.block.start_mjd)   // the block under way, to now
