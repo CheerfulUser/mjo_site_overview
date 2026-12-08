@@ -27,8 +27,9 @@
    "rain": true
   },
   "moa": {
-   "source": "MOA observing manual Jul 2026: 10 m/s, 95% RH, rain",
+   "source": "MOA observing manual Jul 2026: 10 m/s, 95% RH, rain; gust 10 km/h above the wind limit as for the B&C (Ryan Ridden 2026-12-09)",
    "wind_speed_kmh": 36,
+   "wind_gust_kmh": 46,
    "humidity_pct": 95,
    "rain": true
   }
