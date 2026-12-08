@@ -638,7 +638,7 @@ function drawSchedule() {
     return;
   }
   const act = disp.action;
-  txt('action', act.toUpperCase());
+  txt('action', act.replace(/_/g, ' ').toUpperCase());
   cls('action', 'pill ' + (act === 'close' || act === 'abort' ? 'bad' : act === 'idle' ? 'warn' : ''));
   // the scheduler's reason in words; none beside CLOSE when the banner already gives the weather limits
   txt('reason', act === 'close' && lim.bad.length ? '' : [].concat(disp.reason || []).map(words).join(', '));
@@ -656,12 +656,19 @@ function drawSchedule() {
   // sky flats (telescopes that take them): before the darks, in the dawn window
   const fl = disp.flats || {}, flats = (fl.sets || []).filter(x => x.status !== 'done' && ['waiting', 'running'].includes(fl.status));
   const flatRows = (x, now) => `<div class="target">${esc(x.name)}</div><table class="kv"><tbody>` +
-    `<tr><td>Programme</td><td><b>${esc(calPid)}</b> · sky flats for tonight's filters, then the darks</td></tr>` +
+    `<tr><td>Programme</td><td><b>${esc(calPid)}</b> · ${fl.phase === 'dusk' ? "dusk sky flats in the night's planned filters" : "dawn sky flats in tonight's filters, then the darks"}</td></tr>` +
     (now && fl.pointing ? `<tr><td>Point at</td><td><b>alt ${fl.pointing.alt_deg.toFixed(0)}°, az ${fl.pointing.az_deg.toFixed(0)}°</b> · RA, Dec ${hms(fl.pointing.ra_deg, true)} ${hms(fl.pointing.dec_deg, false)} <span class="status">(${esc(fl.zenith_offset_deg)}° from the zenith, away from the Sun; drifts with the Sun)</span></td></tr>` : '') +
     `<tr><td>Exposures</td><td><span class="exp">${esc(x.filter)} × ${esc(x.count)}</span> to ${Math.round(fl.target_adu / 1000)}k ADU above bias, each set from the last flats' levels and rounded down to the standard times (${esc(fl.min_exptime_s)}–${esc(fl.max_exptime_s)} s)${now ? ` <span class="status">(${x.done} reported)</span>` : ''}</td></tr>` +
-    `<tr><td>Window</td><td>${local(new Date(fl.start_utc))}–${local(new Date(fl.end_utc))} local (end of the observing night to sunrise)${fl.cloud_opacity != null ? ` · cloud on the last map ${(-2.5 * Math.log10(Math.max(1 - fl.cloud_opacity, 1e-3))).toFixed(2)} mag` : ''}</td></tr>` +
+    `<tr><td>Window</td><td>${local(new Date(fl.start_utc))}–${local(new Date(fl.end_utc))} local (${fl.phase === 'dusk' ? 'sunset to the start of the observing night' : 'end of the observing night to sunrise'})${fl.cloud_opacity != null ? ` · cloud on the last map ${(-2.5 * Math.log10(Math.max(1 - fl.cloud_opacity, 1e-3))).toFixed(2)} mag` : ''}</td></tr>` +
     `<tr><td>Report as</td><td><code>${esc(x.id)}</code> with each flat's level above bias</td></tr></tbody></table>`;
-  if (act === 'flats' && flats.length) {
+  if (act === 'open_dome' || act === 'close_dome') {   // the dome's sequence takes the place of the current target
+    const open = act === 'open_dome', mv = (disp.dome || {}).moving || {};
+    put('curbody', `<div class="target">${open ? 'Open' : 'Close'} the dome</div><table class="kv"><tbody>` +
+      `<tr><td>Why</td><td>${esc(mv.why || '')}</td></tr>` +
+      `<tr><td>Then</td><td>${esc(words(disp.then_reason ? [].concat(disp.then_reason).join(', ') : (disp.then || '')))}</td></tr>` +
+      `<tr><td>Dome</td><td>${esc((disp.dome || {}).state || '–')}${(disp.dome || {}).telemetry ? ' <span class="status">(from the telescope)</span>' : ' <span class="status">(as advised; no live status)</span>'}</td></tr></tbody></table>`);
+    put('nxtbody', nxt ? setupRows(nxt, false, true) : flats.length ? flatRows(flats[0], false) : darks.length ? darkRows(darks[0], false) : '<div class="status">Nothing more planned tonight</div>');
+  } else if (act === 'flats' && flats.length) {
     put('curbody', flatRows(flats.find(x => x.id === fl.active) || flats[0], true));
     const after = flats.filter(x => x.id !== fl.active);
     put('nxtbody', after.length ? flatRows(after[0], false) : darks.length ? darkRows(darks[0], false) : '<div class="status">Nothing more planned tonight</div>');
