@@ -1669,6 +1669,14 @@ function withStatus(tel, status) {
   }
   return out;
 }
+// polling that keeps going while the page is hidden: a background worker's clock (tick.js), with the page's own timer as
+// a fallback; and an immediate poll the moment the page is shown again
+function keepPolling(fn, ms) {
+  let w = null;
+  try { w = new Worker('tick.js'); w.onmessage = () => fn(); w.postMessage({ ms }); } catch (e) { w = null; }
+  if (!w) setInterval(fn, ms);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fn(); });
+}
 async function pollLive() {
   if (mode !== 'live') return;
   const [tel0, wx, al, rn] = await Promise.all(['telescope_state.json', 'weather_state.json', 'alerts_state.json', 'rain_state.json']
@@ -1985,7 +1993,7 @@ const loader = (() => {
   loader.step(4);
   if (params.get('replay')) await setMode('replay', params.get('replay'));
   else await pollLive();
-  setInterval(pollLive, cfg.poll_seconds * 1000);
+  keepPolling(pollLive, cfg.poll_seconds * 1000);
   setInterval(() => { if (mode === 'live') updateSky(); }, 30000);
   const sel = params.get('select');
   if (sel && scopeObjs[sel]) showDetail(sel);

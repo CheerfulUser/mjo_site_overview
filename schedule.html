@@ -637,6 +637,14 @@ function findPos(t) {
   return altaz(found.ra, found.dec, t);
 }
 
+// polling that keeps going while the page is hidden: a background worker's clock (tick.js), with the page's own timer as
+// a fallback; and an immediate poll the moment the page is shown again
+function keepPolling(fn, ms) {
+  let w = null;
+  try { w = new Worker('tick.js'); w.onmessage = () => fn(); w.postMessage({ ms }); } catch (e) { w = null; }
+  if (!w) setInterval(fn, ms);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fn(); });
+}
 function clock() {
   const t = new Date();
   txt('clock', `${t.toISOString().slice(11, 19)} UTC · ${t.toLocaleTimeString('en-NZ', { timeZone: cfg.timezone, hour12: false })} local`);
@@ -653,7 +661,7 @@ function draw() {
   $('title').textContent = `${NAMES[TEL] || TEL}: dynamic schedule (test)`;
   document.title = `Schedule ${NAMES[TEL] || TEL}`;
   await poll();
-  setInterval(poll, 1000 * (cfg.poll_seconds || 5));
+  keepPolling(poll, 1000 * (cfg.poll_seconds || 5));
   setInterval(() => {   // every second: the clock, the ages and the sky overlay (only what moved is rewritten)
     clock(); drawSky(); tickAgo();
   }, 1000);
