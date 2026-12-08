@@ -358,7 +358,10 @@ function expText(s) {
 function setupRows(b, started) {
   const s = b.setup, rows = [];
   const tel = { moa: 'MOA', bc: 'B&C' };
-  if (s.allocation) rows.push(['Telescope', `${esc(tel[s.allocation.telescope] || s.allocation.telescope)} <span class="status">(${esc(s.allocation.reason.replace(/\bbc\b/g, 'B&C').replace(/\bmoa\b/g, 'MOA'))})</span>`]);
+  if (s.allocation) {   // the scheduler's short reason (reason_short); the full one in the tooltip
+    const name = t => tel[t] || t, full = s.allocation.reason.replace(/\bbc\b/g, 'B&C').replace(/\bmoa\b/g, 'MOA');
+    rows.push(['Telescope', `${esc(name(s.allocation.telescope))} <span class="status" title="${esc(full)}">(${esc(s.allocation.reason_short || full)})</span>`]);
+  }
   rows.push(['Programme', `<b>${esc(s.programme_id)}</b> · ${esc(s.programme_name)} · priority ${esc(s.priority)}${s.too ? ' · <span class="warn">target of opportunity</span>' : ''}`]);
   rows.push(['RA, Dec (J2000)', `<span class="exp">${esc(s.ra_hms)}  ${esc(s.dec_dms)}</span>` + (s.moving ? ' <span class="status">at start</span>' : '')]);
   if (s.moving) rows.push(['Rates', `<span class="exp">RA ${s.rate_ra_arcsec_min.toFixed(2)}″/min, Dec ${s.rate_dec_arcsec_min.toFixed(2)}″/min</span> <span class="warn">moving target</span>`]);
