@@ -38,7 +38,6 @@
  "cloud_clear_fraction": 0.125,
  "cloud_full_fraction": 0.875,
  "snow_below_c": 1.0,
- "programme_colours": {"MJO-T00": "#56B4E9", "MJO-T01": "#E69F00", "MJO-T02": "#009E73", "MJO-T03": "#CC79A7", "MJO-T04": "#4A90D9", "MJO-E00": "#9AA3AD"},
  "standdown_s": {"rain": 1800, "wind": 600},
  "standdown_source": "As the dynamic scheduler (otehiwai_po programmes.json dispatch rain_standdown_s, wind_standdown_s): closed 30 min after the site rain rate returns to zero and 10 min after the wind and gust fall under the telescope's limits; a stand-down counts as a closure for its reason (Ryan Ridden 2026-12-09)",
  "rain_stale_after_s": 300,
