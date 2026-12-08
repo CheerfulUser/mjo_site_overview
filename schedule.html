@@ -81,6 +81,8 @@
   #rest td:nth-child(1), #rest td:nth-child(3), #rest td:nth-child(4), #rest td:nth-child(5) { white-space: nowrap; }
   #rest tbody tr:nth-child(odd) { background: var(--hover); }
   #rest tbody tr[data-id] { cursor: pointer; }
+  a { color: var(--accent); }
+  a.ext { text-decoration: none; }
   #rest tbody tr[data-id]:hover td { background: var(--hover); }
   #rest tbody tr.sel td { background: rgba(142,99,201,0.28); }
   #rest tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 #8e63c9; }
@@ -422,6 +424,8 @@ function setupRows(b, started) {
   rows.push(['Alt, Az, airmass', `${s.alt_deg.toFixed(0)}°, ${s.az_deg.toFixed(0)}°, ${s.airmass != null ? s.airmass.toFixed(2) : '–'}` + (started ? '' : ' <span class="status">at start</span>')]);
   rows.push(['Moon distance', `${s.moon_sep_deg.toFixed(0)}°`]);
   if (s.window_end_utc) rows.push(['Window ends', `${s.window_end_utc.replace('T', ' ').slice(0, 16)} UTC` + (s.last_night ? ' <span class="warn">· last night</span>' : '')]);
+  if (s.links && s.links.length) rows.push(['More info', s.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ') +
+    (s.source ? ` <span class="status">(from ${esc(s.source)})</span>` : '')]);
   if (s.visits_left > 1 || s.cadence_s) rows.push(['Visits', `${s.visits_left} left` + (s.cadence_s ? `, every ${(s.cadence_s / 60).toFixed(0)} min` : '')]);
   const jump = b.jumped_utc ? ` <span class="jumptxt jump" title="Jumped the queue">★ jumped the queue ${hm(b.jumped_utc)} UTC</span>` : '';
   return `<div class="target">${esc(s.name)}${jump}</div><table class="kv"><tbody>` + rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('') + '</tbody></table>';
@@ -466,7 +470,7 @@ function drawSchedule() {
   const rest = (disp.queue || []).slice(1);
   put('restbody', rest.length ? rest.map(q => {
     const s = q.setup;
-    return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
+    return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
       `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>`;
   }).join('') : '<tr><td colspan="7">None</td></tr>');
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
@@ -572,6 +576,7 @@ async function poll() {
   draw();
 }
 $('restbody').addEventListener('click', e => {
+  if (e.target.closest('a')) return;   // a source link opens; it does not select the row
   const tr = e.target.closest('tr[data-id]');
   if (!tr) return;
   selId = selId === tr.dataset.id ? null : tr.dataset.id;
