@@ -38,6 +38,7 @@
   @keyframes blink { 50% { opacity: 0.15; } }
   @media (prefers-reduced-motion: reduce) { .jump { animation: none; } }
   .jumptxt { color: var(--bad); font-weight: 700; }
+  .okv { color: var(--takapo); }
   #sky svg text { font-family: system-ui, sans-serif; paint-order: stroke; stroke: rgba(0,0,0,0.85); stroke-width: 5px; }
   .legend { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; }
   .legend > span { white-space: nowrap; }
@@ -419,18 +420,45 @@ function cloudExposures(table, ext) {   // interpolate the scheduler's cloud_tab
   }
   return out;
 }
-function nowRow(b) {   // the target at its current position: altitude, cloud extinction and the exposures under that cloud
+function observableNow(s, p, ext, lim) {   // reasons the target cannot be observed now (the scheduler's limits); [] if it can
+  const L = (disp && disp.sky && disp.sky.limits) || {}, why = [], t = nowT();
+  const altLim = s.too ? L.min_alt_deg : (L.science_min_alt_deg ?? L.min_alt_deg);
+  if (p.alt < 0) why.push('below the horizon');
+  else if (altLim != null && p.alt < altLim) why.push(`below the ${altLim}° limit`);
+  const am = 1 / Math.sin(Math.max(p.alt, 1) * Math.PI / 180);
+  if (p.alt > 0 && L.max_airmass && am > L.max_airmass) why.push(`airmass ${am.toFixed(1)} over ${L.max_airmass}`);
+  if (observer && L.sun_max_alt_deg != null) {
+    const eq = Astronomy.Equator(Astronomy.Body.Sun, t, observer, true, true), sun = Astronomy.Horizon(t, observer, eq.ra, eq.dec, 'normal');
+    if (sun.altitude > L.sun_max_alt_deg) why.push(`Sun at ${sun.altitude.toFixed(0)}° (limit ${L.sun_max_alt_deg}°)`);
+  }
+  if (observer && L.min_moon_deg) {
+    const m = moonNow(t);
+    if (m.alt > 0) {
+      const d = Math.PI / 180, c = Math.sin(p.alt * d) * Math.sin(m.alt * d) + Math.cos(p.alt * d) * Math.cos(m.alt * d) * Math.cos((p.az - m.az) * d);
+      const sep = Math.acos(Math.min(1, Math.max(-1, c))) / d;
+      if (sep < L.min_moon_deg) why.push(`Moon ${sep.toFixed(0)}° away (limit ${L.min_moon_deg}°)`);
+    }
+  }
+  if (ext != null && lim != null && ext > lim) why.push(`cloud ${ext.toFixed(2)} mag (limit ${lim.toFixed(2)})`);
+  if (s.window_end_utc && new Date(s.window_end_utc) < t) why.push('its window has closed');
+  if (disp && disp.conditions && disp.conditions.open === false) why.push('telescope closed for the weather');
+  return why;
+}
+function nowRow(b) {   // the target at its current position: observable or not, altitude, cloud extinction, exposures under that cloud
   const s = b.setup;
   if (!observer) return null;
   const p = altaz(s.ra_deg, s.dec_deg, nowT());
-  if (p.alt < 0) return ['Now', '<span class="bad">below horizon</span>'];
-  let txt = `alt ${p.alt.toFixed(0)}°, az ${p.az.toFixed(0)}°`;
-  const o = opacityAt(p.alt, p.az);
+  const o = p.alt >= 0 ? opacityAt(p.alt, p.az) : null;
+  const ext = o != null && !Number.isNaN(o) ? -2.5 * Math.log10(Math.max(1 - o, 1e-3)) : null;
+  const lim = sv && sv.clear_opacity ? -2.5 * Math.log10(1 - sv.clear_opacity) : null;
+  const why = observableNow(s, p, ext, lim);
+  const verdict = why.length ? `<b class="bad">Not observable now</b>: ${esc(why.join('; '))}` : '<b class="okv">Observable now</b>';
+  if (p.alt < 0) return ['Now', verdict];
+  let txt = verdict + `<br>alt ${p.alt.toFixed(0)}°, az ${p.az.toFixed(0)}°`;
   if (o === null) return ['Now', txt + ' · <span class="status">no cloud map</span>'];
   if (Number.isNaN(o)) return ['Now', txt + ' · <span class="status">cloud not measured here</span>'];
-  const ext = -2.5 * Math.log10(Math.max(1 - o, 1e-3)), lim = sv && sv.clear_opacity ? -2.5 * Math.log10(1 - sv.clear_opacity) : null;
   const over = lim != null && ext > lim;
-  txt += ` · cloud <span class="${over ? 'bad' : ''}">${ext.toFixed(2)} mag</span>` + (over ? ` <span class="bad">(over the ${lim.toFixed(2)} limit)</span>` : '');
+  txt += ` · cloud <span class="${over ? 'bad' : ''}">${ext.toFixed(2)} mag</span>`;
   const ex = cloudExposures(s.cloud_table, Math.min(ext, 2));
   if (ex) {
     const cnt = Object.fromEntries((s.exposures || []).map(e => [e.filter, e.count]));
