@@ -645,15 +645,32 @@ function drawSchedule() {
   const stale = (Date.now() - new Date(disp.utc)) / 1000 > 120;
   put('updated', `Scheduler advice ${stale ? '<span class="bad">stale, </span>' : ''}updated ${agoSpan(disp.utc)} ago · requests ${disp.pool_built_utc ? 'gathered ' + agoSpan(disp.pool_built_utc) + ' ago' : '–'}`);
   const { cur, nxt } = currentAndNext();
-  put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
-  put('nxtbody', nxt ? setupRows(nxt, false, true) : '<div class="status">Nothing more planned tonight</div>');
+  // darks for tonight's completed observations, queued once the science queue has cleared
+  const cal = disp.calibration || {}, darks = (cal.sets || []).filter(x => x.status !== 'done');
+  const calPid = ((disp.programmes || {}).calibration || {}).programme_id || 'calibration';
+  const darkRows = (x, now) => `<div class="target">${esc(x.name)}</div><table class="kv"><tbody>` +
+    `<tr><td>Programme</td><td><b>${esc(calPid)}</b> · darks for tonight's completed observations</td></tr>` +
+    `<tr><td>Exposures</td><td><span class="exp">dark ${esc(x.exptime)} s × ${esc(x.count)}</span>${now ? ` <span class="status">(${x.done} reported)</span>` : ''}</td></tr>` +
+    `<tr><td>Duration</td><td>${(x.duration_s / 60).toFixed(1)} min with readouts</td></tr>` +
+    `<tr><td>Report as</td><td><code>${esc(x.id)}</code></td></tr></tbody></table>`;
+  if (act === 'calibrate' && darks.length) {
+    put('curbody', darkRows(darks.find(x => x.id === cal.active) || darks[0], true));
+    const after = darks.filter(x => x.id !== cal.active);
+    put('nxtbody', after.length ? darkRows(after[0], false) : '<div class="status">Nothing more planned tonight</div>');
+  } else {
+    put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
+    put('nxtbody', nxt ? setupRows(nxt, false, true) : darks.length && !cur ? darkRows(darks[0], false) : '<div class="status">Nothing more planned tonight</div>');
+  }
   const rest = (disp.queue || []).slice(1);
-  put('restbody', rest.length ? rest.map(q => {
+  // the darks wait at the end of the queue (those not already shown as current or next)
+  const shown = act === 'calibrate' ? 2 : !(disp.queue || []).length && !cur ? 1 : 0;
+  const darkQueue = darks.slice(shown).map(x => `<tr><td>after</td><td>${esc(x.name)}</td><td>${esc(calPid)}</td><td></td><td></td><td>dark ${esc(x.exptime)}s×${esc(x.count)}</td><td></td></tr>`).join('');
+  put('restbody', (rest.length ? rest.map(q => {
     const s = q.setup;
     return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
       `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td><td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>` +
       (q.id === selId ? `<tr class="detail"><td colspan="7">${setupRows(q, false, true)}${altPlot(q)}</td></tr>` : '');
-  }).join('') : '<tr><td colspan="7">None</td></tr>');
+  }).join('') : darkQueue ? '' : '<tr><td colspan="7">None</td></tr>') + darkQueue);
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
   $('rest').classList.toggle('focus', !!selId);   // the other rows dulled while one is open
   txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests. Click a target to see where it will be at its start.');
