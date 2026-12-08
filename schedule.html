@@ -548,7 +548,7 @@ $('restbody').addEventListener('click', e => {
 });
 
 // ---------- find: a target, star, planet or coordinates marked on the sky with a '+' ----------
-let found = null, starNames = null;
+let found = null, starNames = null, deepNames = null;
 const GREEK = { alpha: 'alp', beta: 'bet', gamma: 'gam', delta: 'del', epsilon: 'eps', zeta: 'zet', eta: 'eta', theta: 'the',
   iota: 'iot', kappa: 'kap', lambda: 'lam', mu: 'mu', nu: 'nu', xi: 'xi', omicron: 'omi', pi: 'pi', rho: 'rho', sigma: 'sig',
   tau: 'tau', upsilon: 'ups', phi: 'phi', chi: 'chi', psi: 'psi', omega: 'ome', 'α': 'alp', 'β': 'bet', 'γ': 'gam', 'δ': 'del',
@@ -588,7 +588,24 @@ async function resolveTarget(q) {
   const key = n.replace(/^([a-zα-ω]+)(\d?)\s+/, (m, g, d) => (GREEK[g] || g) + d + ' ').replace(/^hr\s*/, 'hr ');
   const star = starNames.find(x => x[4].includes(key));
   if (star) return { name: star[0].replace(/\s+/g, ' '), where: `bright star, V ${star[3]}`, ra: star[1], dec: star[2] };
-  return null;
+  // deep sky: NGC 2000.0 (NGC, IC, Messier and common names such as 'omega nebula', '47 tuc')
+  if (!deepNames) { const d = await getJSON('sky/deep_names.json'); deepNames = d ? d.objects : []; }
+  const deep = deepNames.find(x => x[4].includes(n) || x[4].includes(n.replace(/\s+/g, '')));
+  if (deep) return { name: deep[0], where: 'NGC 2000.0', ra: deep[1], dec: deep[2] };
+  // last: SIMBAD through the CDS name resolver (Sesame); the web server's content policy blocks it until it allows CDS
+  return await sesame(q);
+}
+async function sesame(q) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch('https://cds.unistra.fr/cgi-bin/nph-sesame/-oxp/S?' + encodeURIComponent(q.trim()), { signal: ctl.signal });
+    const x = new DOMParser().parseFromString(await r.text(), 'text/xml');
+    const ra = x.querySelector('jradeg'), dec = x.querySelector('jdedeg'), on = x.querySelector('oname');
+    if (!ra || !dec) return null;
+    return { name: on ? on.textContent.replace(/\s+/g, ' ').trim() : q.trim(), where: 'SIMBAD', ra: +ra.textContent, dec: +dec.textContent };
+  } catch (e) {
+    return { error: 'not in the local lists, and SIMBAD cannot be reached from this page (the web server blocks it)' };
+  } finally { clearTimeout(timer); }
 }
 $('findform').addEventListener('submit', async e => {
   e.preventDefault();
@@ -596,6 +613,7 @@ $('findform').addEventListener('submit', async e => {
   if (!q.trim()) return;
   put('findres', 'Looking up …');
   found = await resolveTarget(q);
+  if (found && found.error) { put('findres', `<span class="below">Not found</span>: ${esc(found.error)}`); found = null; drawSky(); return; }
   if (!found) put('findres', `<span class="below">Not found</span>: try a target in tonight's schedule, a planet, a star (alpha Car, HR 2326) or RA Dec`);
   drawSky();
 });
