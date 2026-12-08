@@ -931,7 +931,7 @@ function ruleRows(w) {
     if (raining || (worst && worst.f > 1)) { state = raining ? 'Raining' : 'Above limit'; cls = 'bad'; }
     else if (worst && worst.f >= cfg.warn_fraction) { state = 'Near limit'; cls = 'warn'; }
     const detail = worst ? `${worst.name} ${worst.v.toFixed(0)} / ${worst.lim} ${worst.unit}` : 'no data';
-    rows.push(`<tr title="${esc(r.source)}" class="${cls}"><td>${esc(t.name)}</td><td>${detail}</td><td>${state}</td></tr>`);
+    rows.push(`<tr class="${cls}"><td>${esc(t.name)}</td><td>${detail}</td><td>${state}</td></tr>`);
   }
   return rows.join('');
 }
