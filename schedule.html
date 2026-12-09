@@ -377,7 +377,7 @@ function drawSky() {
   // the queue target clicked in the list: a purple triangle where it will be at its planned start (the scheduler's
   // altitude and azimuth at that time)
   const pick = disp && selId ? (disp.queue || []).find(q => q.id === selId) : null;
-  if (selId && !pick) selId = null;
+  if (selId && !pick && !String(selId).startsWith('calibration:flats')) selId = null;   // a flat set stays open in the list
   $('ov').classList.toggle('focus', !!pick);   // the rest of the sky's markers dulled while a target is open
   if (pick && pick.setup && pick.setup.alt_deg != null && pick.setup.alt_deg >= 0) {
     const st = pick.setup, [x, y] = xy(st.alt_deg, st.az_deg).map(Math.round);
@@ -582,6 +582,32 @@ function altPlot(b, slot = 'planned slot') {   // the target's altitude through 
   return `<div class="plotwrap"><svg class="altplot" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Altitude of ${esc(s.name)} through the night${lim != null ? ', limit ' + lim + '°' : ''}">${out.join('')}</svg>` +
     `<div class="status">Altitude, sunset to sunrise (local hours); <span style="color:var(--takapo)">|</span> now, <span style="color:#6fdc8c">▮</span> ${slot}, <span style="color:var(--bad)">- -</span> limit; shaded from sunset to dark and back to sunrise</div></div>`;
 }
+function flatPlot(fl, x, q) {   // the flats' twilight: the Sun's altitude, the filter's usable window and its planned flats
+  const sd = fl.sun_down_utc;
+  if (!observer || !sd || !sd[0]) return '';
+  const sunAlt = t => { const d = new Date(t), eq = Astronomy.Equator(Astronomy.Body.Sun, d, observer, true, true); return Astronomy.Horizon(d, observer, eq.ra, eq.dec, 'normal').altitude; };
+  const t0 = +new Date(sd[0]), t1 = +new Date(sd[1]), W = 560, Hh = 130, l = 34, r = 8, top = 8, bot = 22, H = Hh - top - bot;
+  if (!(t1 > t0)) return '';
+  const A0 = 0, A1 = -14, X = t => l + (t - t0) / (t1 - t0) * (W - l - r), Y = a => top + (A0 - Math.max(A1, Math.min(A0, a))) / (A0 - A1) * H;
+  const dusk = fl.phase === 'dusk', out = [], gid = 'fp' + Array.from(x.id).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  const grad = (id, cs) => `<linearGradient id="${id}">${cs.map((c, k) => `<stop offset="${k / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  out.push(`<defs>${grad(gid, dusk ? TL_GLOW : [...TL_GLOW].reverse())}</defs>`, `<rect x="${l}" y="${top}" width="${W - l - r}" height="${H}" fill="url(#${gid})"/>`);
+  const band = (a, e, fill, stroke) => { a = Math.max(t0, a); e = Math.min(t1, e); if (e > a) out.push(`<rect x="${X(a).toFixed(1)}" y="${top}" width="${Math.max(2, X(e) - X(a)).toFixed(1)}" height="${H}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="1.5"` : ''}/>`); };
+  if (x.usable_utc) band(+new Date(x.usable_utc[0]), +new Date(x.usable_utc[1]), 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0.55)');
+  if (q) band(+new Date(q.start_utc), +new Date(q.end_utc), 'rgba(111,220,140,0.35)', '#6fdc8c');
+  for (const a of [-4, -8, -12]) out.push(`<line x1="${l}" x2="${W - r}" y1="${Y(a)}" y2="${Y(a)}" stroke="var(--line)" stroke-width="1"/><text x="${l - 3}" y="${Y(a) + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${a}°</text>`);
+  const pts = [];
+  for (let k = 0; k <= 60; k++) { const t = t0 + k / 60 * (t1 - t0); pts.push(`${X(t).toFixed(1)},${Y(sunAlt(t)).toFixed(1)}`); }
+  out.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`);
+  const tn = +nowT();
+  if (tn > t0 && tn < t1) out.push(`<line x1="${X(tn).toFixed(1)}" x2="${X(tn).toFixed(1)}" y1="${top}" y2="${Hh - bot}" stroke="var(--takapo)" stroke-width="1.5"/>`);
+  const m0 = new Date(t0); m0.setMinutes(Math.ceil(m0.getMinutes() / 15) * 15, 0, 0);
+  for (let t = +m0; t < t1; t += 15 * 60e3) out.push(`<text x="${X(t).toFixed(1)}" y="${Hh - 5}" text-anchor="middle" font-size="12" fill="var(--muted)">${local(new Date(t)).slice(0, 5)}</text>`);
+  out.push(`<rect x="${l}" y="${top}" width="${W - l - r}" height="${H}" fill="none" stroke="var(--line)"/>`);
+  return `<div class="plotwrap"><svg class="altplot" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Sun altitude through the ${dusk ? 'dusk' : 'dawn'} twilight with the ${esc(x.filter)} flat window">${out.join('')}</svg>` +
+    `<div class="status">Sun altitude, ${dusk ? 'sunset to the start of the observing night' : 'the end of the observing night to sunrise'} (local time); <span style="color:var(--takapo)">|</span> now, ` +
+    `<span style="color:#ffffff">▮</span> the ${esc(x.filter)} window (shortest exposure to the cap), <span style="color:#6fdc8c">▮</span> its planned flats</div></div>`;
+}
 function setupRows(b, started, now) {
   const s = b.setup, rows = [];
   const tel = { moa: 'MOA', bc: 'B&C' };
@@ -690,12 +716,29 @@ function drawSchedule() {
     `<tr><td>Report as</td><td><code>${esc(x.id)}</code></td></tr></tbody></table>`;
   // sky flats (telescopes that take them): before the darks, in the dawn window
   const fl = disp.flats || {}, flats = (fl.sets || []).filter(x => x.status !== 'done' && ['waiting', 'running'].includes(fl.status));
-  const flatRows = (x, now) => `<div class="target">${esc(x.name)}</div><table class="kv"><tbody>` +
-    `<tr><td>Programme</td><td><b>${esc(calPid)}</b> · ${fl.phase === 'dusk' ? "dusk sky flats in the night's planned filters" : "dawn sky flats in tonight's filters, then the darks"}</td></tr>` +
-    (now && fl.pointing ? `<tr><td>Point at</td><td><b>alt ${fl.pointing.alt_deg.toFixed(0)}°, az ${fl.pointing.az_deg.toFixed(0)}°</b> · RA, Dec ${hms(fl.pointing.ra_deg, true)} ${hms(fl.pointing.dec_deg, false)} <span class="status">(${esc(fl.zenith_offset_deg)}° from the zenith, away from the Sun; drifts with the Sun)</span></td></tr>` : '') +
-    `<tr><td>Exposures</td><td><span class="exp">${esc(x.filter)} × ${esc(x.count)}</span> to ${Math.round(fl.target_adu / 1000)}k ADU above bias, each set from the last flats' levels and rounded down to the standard times (${esc(fl.min_exptime_s)}–${esc(fl.max_exptime_s)} s)${now ? ` <span class="status">(${x.done} reported)</span>` : ''}</td></tr>` +
-    `<tr><td>Window</td><td>${local(new Date(fl.start_utc))}–${local(new Date(fl.end_utc))} local (${fl.phase === 'dusk' ? 'sunset to the start of the observing night' : 'end of the observing night to sunrise'})${fl.cloud_opacity != null ? ` · cloud on the last map ${(-2.5 * Math.log10(Math.max(1 - fl.cloud_opacity, 1e-3))).toFixed(2)} mag` : ''}</td></tr>` +
+  const flatCap = x => fl.max_exptime_s && typeof fl.max_exptime_s === 'object' ? fl.max_exptime_s[x.filter] : fl.max_exptime_s;
+  const flatSeq = x => (fl.sequence || []).find(q => q.id === x.id);
+  const groupT = ts => { const g = []; for (const t of ts) { const l = g[g.length - 1]; if (l && l.t === t) l.n++; else g.push({ t, n: 1 }); }
+    return g.map(v => `${v.t} s${v.n > 1 ? ' × ' + v.n : ''}`).join(', '); };
+  const flatRows = (x, now) => {
+    const q = flatSeq(x), cap = flatCap(x), u = x.usable_utc, dusk = fl.phase === 'dusk';
+    const off = (fl.cloud_offsets || []).filter(c => c.opacity != null);
+    const mag = op => (-2.5 * Math.log10(Math.max(1 - op, 1e-3))).toFixed(2);
+    return `<div class="target">${esc(x.name)}</div><table class="kv"><tbody>` +
+    `<tr><td>Programme</td><td><b>${esc(calPid)}</b> · ${dusk ? "dusk sky flats in the night's planned filters" : "dawn sky flats in tonight's filters, then the darks"}</td></tr>` +
+    (now && fl.pointing ? `<tr><td>Point at</td><td><b>alt ${fl.pointing.alt_deg.toFixed(0)}°, az ${fl.pointing.az_deg.toFixed(0)}°</b> · RA, Dec ${hms(fl.pointing.ra_deg, true)} ${hms(fl.pointing.dec_deg, false)} <span class="status">(${esc(fl.pointing.zenith_offset_deg ?? fl.zenith_offset_deg)}° from the zenith, away from the Sun; drifts with the Sun)</span></td></tr>` :
+      `<tr><td>Point at</td><td>${esc(fl.zenith_offset_deg)}° from the zenith on the solar vertical, away from the Sun <span class="status">(moved within 0–40° only to get out of cloud on tonight's cloud map)</span></td></tr>`) +
+    (off.length ? `<tr><td>Cloud</td><td>${off.map(c => `${c.zenith_offset_deg}°: ${mag(c.opacity)} mag`).join(' · ')} <span class="status">(map ${fl.cloud_map_utc ? local(new Date(fl.cloud_map_utc)) + ' local' : ''})</span></td></tr>` : '') +
+    `<tr><td>Exposures</td><td>${q ? `<span class="exp">${esc(x.filter)} ${groupT(q.exptimes_s)}</span>` : `<span class="exp">${esc(x.filter)} × ${esc(x.count)}</span>`}` +
+      `${now && fl.exptime_s ? ` · next <b>${esc(fl.exptime_s)} s</b>` : ''} to ${Math.round(fl.target_adu / 1000)}k ADU above bias <span class="status">(rounded down to the standard times; from the measured sky once flats report their level)</span>` +
+      `${now ? ` <span class="status">(${x.done} reported)</span>` : ''}</td></tr>` +
+    `<tr><td>Planned</td><td>${q ? `${q.count} flats, ${local(new Date(q.start_utc))}–${local(new Date(q.end_utc))} local` : 'none: no time left in the window'}` +
+      ` <span class="status">(${esc(x.fits ?? '–')} of ${esc(x.count)} fit, readout and filter changes included)</span></td></tr>` +
+    `<tr><td>Window</td><td>${u ? `${local(new Date(u[0]))}–${local(new Date(u[1]))} local` : 'none tonight'} <span class="status">(${dusk ? 'from' : 'until'} the sky needs the shortest exposure, ${esc(fl.min_exptime_s)} s; ` +
+      `${dusk ? 'until' : 'from'} it needs the ${esc(cap)} s cap, the longest flat whose star trails vanish in the median flat)</span></td></tr>` +
+    (fl.sky_scale && fl.sky_scale[x.filter] != null ? `<tr><td>Sky</td><td>${fl.sky_scale[x.filter].toFixed(2)} × the model <span class="status">(measured from tonight's flats; model: the B&amp;C archive's dawn flats)</span></td></tr>` : '') +
     `<tr><td>Report as</td><td><code>${esc(x.id)}</code> with each flat's level above bias</td></tr></tbody></table>`;
+  };
   // the dome moves ahead (scheduler dome_plan): an opening when observing begins (again), a closing before the darks
   const dplan = disp.dome_plan || [], movingNow = act === 'open_dome' || act === 'close_dome';
   const openNext = !movingNow && !cur ? dplan.find(x => x.to === 'open') : null, closeAhead = dplan.find(x => x.to === 'closed');
@@ -704,7 +747,8 @@ function drawSchedule() {
   const ms = x => +new Date(x), queue = disp.queue || [];
   const qEnd = queue.length ? Math.max(...queue.map(q => ms(q.end_utc))) : +nowT();
   const items = queue.map(q => ({ t: ms(q.start_utc), kind: 'sci', q }));
-  flats.forEach((x, k) => items.push({ t: (fl.phase === 'dusk' ? ms(fl.start_utc) : Math.max(ms(fl.start_utc), qEnd)) + k, kind: 'flat', x }));
+  flats.forEach((x, k) => { const q = flatSeq(x);   // at its planned start; after the science queue at dawn
+    items.push({ t: q ? (fl.phase === 'dusk' ? ms(q.start_utc) : Math.max(ms(q.start_utc), qEnd + k)) : (fl.phase === 'dusk' ? ms(fl.start_utc) : Math.max(ms(fl.start_utc), qEnd)) + k, kind: 'flat', x }); });
   const latest = () => Math.max(qEnd, ...items.map(i => i.t));
   if (closeAhead && act !== 'close_dome') items.push({ t: Math.max(ms(closeAhead.at_utc), latest()) + 10, kind: 'close', x: closeAhead });
   darks.forEach((x, k) => items.push({ t: latest() + 20 + k, kind: 'dark', x }));
@@ -727,10 +771,16 @@ function drawSchedule() {
   else put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
   put('nxtbody', nextCard(ahead[0]));
   const row = i => {
+    if (i.kind === 'flat') {   // click for the flat plan, as for a science target
+      const q = flatSeq(i.x), when = q || fl.status === 'waiting' ? local(new Date(i.t)) : 'after';
+      return `<tr data-id="${esc(i.x.id)}" title="Show the flat plan"><td>${when}</td><td>${esc(label(i))}</td><td>${esc(calPid)}</td><td></td><td></td>` +
+        `<td>${q ? `${esc(i.x.filter)} ${groupT(q.exptimes_s)}` : `${esc(i.x.filter)} flat ×${esc(i.x.count)}`}</td><td>${fl.pointing ? fl.pointing.alt_deg.toFixed(0) : 90 - (fl.zenith_offset_deg || 0)}°</td></tr>` +
+        (i.x.id === selId ? `<tr class="detail"><td colspan="7">${flatRows(i.x, false)}${flatPlot(fl, i.x, flatSeq(i.x))}</td></tr>` : '');
+    }
     if (i.kind !== 'sci') {
-      const when = i.kind === 'flat' && fl.status === 'waiting' ? local(new Date(i.t)) : i.kind === 'open' ? local(new Date(i.x.at_utc)) : 'after';
-      const what = i.kind === 'flat' ? `${esc(i.x.filter)} flat ×${esc(i.x.count)}` : i.kind === 'dark' ? `dark ${esc(i.x.exptime)}s×${esc(i.x.count)}` : esc(i.x.why);
-      return `<tr><td>${when}</td><td>${esc(label(i))}</td><td>${i.kind === 'flat' || i.kind === 'dark' ? esc(calPid) : ''}</td><td></td><td></td><td>${what}</td><td></td></tr>`;
+      const when = i.kind === 'open' ? local(new Date(i.x.at_utc)) : 'after';
+      const what = i.kind === 'dark' ? `dark ${esc(i.x.exptime)}s×${esc(i.x.count)}` : esc(i.x.why);
+      return `<tr><td>${when}</td><td>${esc(label(i))}</td><td>${i.kind === 'dark' ? esc(calPid) : ''}</td><td></td><td></td><td>${what}</td><td></td></tr>`;
     }
     const q = i.q, s = q.setup;
     return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
@@ -742,7 +792,7 @@ function drawSchedule() {
   put('restbody', later.length ? later.map(row).join('') : '<tr><td colspan="7">None</td></tr>');
   for (const tr of $('restbody').rows) tr.classList.toggle('sel', tr.dataset.id === selId);
   $('rest').classList.toggle('focus', !!selId);   // the other rows dulled while one is open
-  txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests. Click a target to see where it will be at its start.');
+  txt('restnote', 'Planned for a clear sky from now; the order changes with the cloud, the weather and new requests. Click a target to see where it will be at its start, or a flat set for its plan.');
   drawFinished();
   put('progs', Object.values(disp.programmes || {}).sort((a, b) => String(a.programme_id).localeCompare(b.programme_id))
     .map(p => `<tr><td><b>${esc(p.programme_id)}</b></td><td>${esc(p.name)}</td></tr>`).join(''));
