@@ -63,6 +63,9 @@
   #findbox { position: absolute; right: 12px; bottom: 12px; z-index: 2; width: min(190px, 20%); padding: 8px 10px; border-radius: 6px;
              background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--card-edge); box-shadow: 0 1px 4px rgba(0,0,0,0.25); }
   #findform { display: flex; gap: 4px; }
+  #sampleCloud { display: block; width: 100%; margin-bottom: 6px; }
+  #sampleCloud.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  #ov.sampling { cursor: crosshair; }
   #findq { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--panel-solid); border: 1px solid var(--btn-line); border-radius: 4px; padding: 2px 6px; }
   #findres { margin-top: 4px; }
   /* tonight's timeline above the current target: twilight, programme blocks, weather closures, now */
@@ -142,7 +145,8 @@
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
     <g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gPick"></g><g id="gTel"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
 </div><div id="skyinfo"></div>
-  <div id="findbox"><form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Find target" aria-label="Find on the sky">
+  <div id="findbox"><button id="sampleCloud" class="btn" type="button" aria-pressed="false" title="On: click the sky to read the cloud there. Off: click a target to open its details">Sample cloud</button>
+    <form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Find target" aria-label="Find on the sky">
     <button class="btn" type="submit">Find</button><button class="btn" type="button" id="findclear" title="Clear the marker">×</button></form>
     <div id="findres" class="status"></div></div></div>
 <div id="right">
@@ -1052,7 +1056,8 @@ async function poll() {
   // keep the last good copy of each source: a failed or empty read never blanks the page (ages show staleness)
   const [d, w, v, l, tf, ts] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json'),
     lsstOn ? getJSON('lsst/footprint.json') : Promise.resolve(null), getJSON('telescope_state.json'), getTelStatus()]);
-  telFeed = tf; telStatus = ts;   // not kept when missing: an old position is not live
+  if (tf) telFeed = tf;   // the last good copy is kept through a failed or mid-write read; telLive() drops it once stale
+  if (ts) telStatus = ts;
   if (l) lsst = l;
   if (d) disp = d;
   if (w) wx = w;
@@ -1185,11 +1190,47 @@ $('findform').addEventListener('submit', async e => {
   drawSky();
 });
 $('findclear').onclick = () => { found = null; $('findq').value = ''; put('findres', ''); drawSky(); };
-// a click on the sky marks that point (fixed in alt/az, as the cloud map is) and reports the cloud extinction there
+// a click on the sky: with Sample cloud on, marks that point (fixed in alt/az, as the cloud map is) and reports the
+// cloud extinction there; off, opens the target drawn nearest the click (current or next: its card; later: its row)
+let sampling = false;
+const TARGET_HIT = 34;   // SVG units (the sky is 1000 across): a little beyond the current target's ring
+$('sampleCloud').onclick = () => {
+  sampling = !sampling;
+  $('sampleCloud').classList.toggle('on', sampling);
+  $('sampleCloud').setAttribute('aria-pressed', String(sampling));
+  $('ov').classList.toggle('sampling', sampling);
+};
+function targetAt(x, y) {   // the drawn target nearest (x, y) within TARGET_HIT: {kind: 'cur'|'nxt'|'rest', q}
+  if (!disp || !observer) return null;
+  const t = nowT(), { cur, nxt } = currentAndNext(), cands = [];
+  if (cur && cur.setup) cands.push({ kind: 'cur', q: cur });
+  if (nxt && nxt.setup) cands.push({ kind: 'nxt', q: nxt });
+  for (const q of (disp.queue || []).slice(cur ? 1 : 2, 40)) cands.push({ kind: 'rest', q });
+  let best = null, bd = TARGET_HIT;
+  for (const c of cands) {
+    const p = altaz(...radecAt(c.q.setup, t), t);
+    if (!p || p.alt < -2) continue;
+    const [cx, cy] = xy(Math.max(p.alt, 0), p.az), d = Math.hypot(cx - x, cy - y);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
 $('ov').addEventListener('click', e => {
   const m = $('ov').getScreenCTM();
   if (!m) return;
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), h = fromXY(p.x, p.y);
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  if (!sampling) {
+    const hit = targetAt(p.x, p.y);
+    if (!hit) return;
+    if (hit.kind === 'cur' || hit.kind === 'nxt') { $(hit.kind).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    selId = hit.q.id;   // as a click on its row: the row opens and its start position is marked on the sky
+    drawSchedule();
+    drawSky();
+    const tr = document.querySelector(`#restbody tr[data-id="${CSS.escape(hit.q.id)}"]`);
+    if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  const h = fromXY(p.x, p.y);
   if (!h) return;
   found = { name: 'Sky point', where: 'clicked', altaz: h };
   $('findq').value = '';
