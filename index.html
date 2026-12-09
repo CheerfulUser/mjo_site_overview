@@ -80,6 +80,8 @@
     color: #ffffff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 14px; border-radius: 0 0 7px 7px; pointer-events: none; }
   body.sim #simbar { display: block; }
   .simswitch { font-size: 11px; color: var(--muted); }
+  .statusrow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .statusrow .simswitch { white-space: nowrap; }
   .simswitch input { transform: scale(0.85); vertical-align: -2px; margin: 0 3px 0 0; }
   /* tonight's schedule in the panel: the full schedule's timeline, current target and tables, kept minimal */
   #dsch { display: none; flex-direction: column; flex: 1 1 0; min-height: 0; }
@@ -208,11 +210,10 @@
       <label><input id="showclouds" type="checkbox" checked> Clouds</label></div>
     <div class="optrow"><span id="modes"><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button>
       <a id="bugreport" class="btn" href="https://github.com/CheerfulUser/mjo_site_overview/issues" target="_blank" rel="noopener" title="Report a problem with the monitor">Report bug</a></span></div>
-    <div class="optrow" style="justify-content: flex-end"><label class="simswitch" title="Show the simulated telescopes' telemetry and the schedules it drives instead of the real ones"><input id="s-sim" type="checkbox"> Simulated stream</label></div>
   </div>
   <div id="alerts" style="display:none"><table><thead><tr><th>Alert</th><th>Alt</th><th>Reachable by</th></tr></thead><tbody id="alertrows"></tbody></table>
     <div id="alertstatus" class="status"></div></div>
-  <div id="status" class="status"></div>
+  <div class="statusrow"><div id="status" class="status"></div><label class="simswitch" title="Show the simulated telescopes' telemetry and the schedules it drives instead of the real ones"><input id="s-sim" type="checkbox"> Simulated stream</label></div>
 </div>
 <div id="detail" class="card"><h2><span id="dname"></span><button id="dclose" class="x" title="Close">×</button></h2>
   <table class="kv"><tbody id="dstate"></tbody></table>
