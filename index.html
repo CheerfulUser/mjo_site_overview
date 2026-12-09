@@ -324,6 +324,17 @@
 // ?look=moon, ?alerts=1, ?places=1, ?history=<dir>, ?replay=<YYYY-MM-DD>.
 // telescope colours (Mackenzie theme): Takapo turquoise, Takamana blue, tussock gold, purple (B&C); beams use this bright
 // set in either theme, the table squares the theme's --scope-n
+// each telescope's own symbol in the all-sky window, drawn in its colour
+const SCOPE_SYMBOL = { moa: 'cross', one_metre: 'circle', bc: 'square', oc: 'diamond' }, SYMBOLS = ['cross', 'circle', 'square', 'diamond', 'triangle'];
+const scopeSymbol = s => SCOPE_SYMBOL[s.id] || SYMBOLS[s.colour % SYMBOLS.length];
+function symbolPath(kind, x, y, r) {   // an outline symbol of radius r at (x, y), as SVG path data
+  const f = v => v.toFixed(1);
+  if (kind === 'cross') return `M${f(x - r)},${f(y - r)}L${f(x + r)},${f(y + r)}M${f(x - r)},${f(y + r)}L${f(x + r)},${f(y - r)}`;
+  if (kind === 'circle') return `M${f(x - r)},${f(y)}a${f(r)},${f(r)} 0 1,0 ${f(2 * r)},0a${f(r)},${f(r)} 0 1,0 ${f(-2 * r)},0Z`;
+  if (kind === 'square') { const q = r * 0.85; return `M${f(x - q)},${f(y - q)}H${f(x + q)}V${f(y + q)}H${f(x - q)}Z`; }
+  if (kind === 'diamond') return `M${f(x)},${f(y - r * 1.15)}L${f(x + r * 1.15)},${f(y)}L${f(x)},${f(y + r * 1.15)}L${f(x - r * 1.15)},${f(y)}Z`;
+  return `M${f(x)},${f(y - r * 1.15)}L${f(x + r)},${f(y + r * 0.75)}L${f(x - r)},${f(y + r * 0.75)}Z`;
+}
 const COLORS = ["#8ddde7", "#73a1dc", "#d9af54", "#8e63c9", "#cc5de8", "#22b8cf", "#ffffff"];
 const BEAM_LEN = 3000, BEAM_END_R = 6;  // m: long enough to pass through the cloud layer (~1.5 km up), widening so it stays visible far out
 const ARROW_ORIGIN_Y = 12, WIND_BASE_LEN = 15, WIND_M_PER_KMH = 1.2;
@@ -1886,22 +1897,25 @@ function askyOpen() { $('askymodal').hidden = false; askyPlace(); askyRefresh();
 function askyClose() { $('askymodal').hidden = true; }
 $('askyopen').onclick = askyOpen;
 $('askyclose').onclick = askyClose;
-// placed in the free space: right of the left-hand panels, left of the telescope panel when it is open
+// placed against the telescope panel's place on the right, whether that panel is open or not, so it never moves when a
+// telescope is opened; as large as the space to the left-hand panels allows
 function askyPlace() {
   if ($('askymodal').hidden) return;
   const gap = 12, edge = id => { const el = $(id); return el && el.offsetParent !== null ? el.getBoundingClientRect() : null; };
-  const lefts = ['panel', 'leftstack'].map(edge).filter(Boolean), det = edge('detail');
-  const x0 = Math.max(gap, ...lefts.map(r => r.right + gap)), x1 = det ? det.left - gap : window.innerWidth - gap;
+  const lefts = ['panel', 'leftstack'].map(edge).filter(Boolean);
+  const ds = getComputedStyle($('detail')), px = k => parseFloat(ds[k]) || 0;   // the panel's full box, padding and border included
+  const detW = (px('width') || 370) + px('paddingLeft') + px('paddingRight') + px('borderLeftWidth') + px('borderRightWidth'), detR = px('right') || gap;
+  const x0 = Math.max(gap, ...lefts.map(r => r.right + gap)), x1 = window.innerWidth - detR - detW - gap;
   const head = $('askywin').offsetHeight - $('askydisc').offsetHeight || 70;
   const size = Math.max(240, Math.min(760, x1 - x0, window.innerHeight - 2 * gap - head));
   $('askywin').style.width = size + 'px';
-  $('askywin').style.left = Math.round(x0 + Math.max(0, (x1 - x0 - size) / 2)) + 'px';
+  $('askywin').style.left = Math.round(Math.max(x0, x1 - size)) + 'px';
 }
 window.addEventListener('resize', askyPlace);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('askymodal').hidden) askyClose(); });
 async function askyRefresh() {
   if ($('askymodal').hidden) return;
-  askyPlace();   // the telescope panel may have opened or closed
+  askyPlace();
   const sv = await getJSON('clouds/sky_view.json').catch(() => null);
   if (sv && sv.utc !== askyImg) {   // load behind the shown frame, then bring it forward: never a blank frame
     askyImg = sv.utc;
@@ -1945,10 +1959,9 @@ function askyDraw() {
     if (!p || p.alt_deg == null || p.az_deg == null || p.alt_deg < 0) continue;
     const t = p.utc || (lastTel && lastTel.updated_utc);
     if (t && (ref - new Date(t)) / 1000 > (cfg.telescope_stale_after_s ?? 120)) continue;
-    const col = COLORS[o.s.colour % COLORS.length], [x, y] = askyXY(p.alt_deg, p.az_deg), r = 16;
-    for (const [c, w] of [['#000', 9], [col, 4.5]])
-      out.push(`<path d="M${x - r},${y - r}L${x + r},${y + r}M${x - r},${y + r}L${x + r},${y - r}" stroke="${c}" stroke-width="${w}" stroke-linecap="square"/>`);
-    out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="27" fill="none" stroke="${col}" stroke-width="3"/>`);
+    const col = COLORS[o.s.colour % COLORS.length], [x, y] = askyXY(p.alt_deg, p.az_deg), d = symbolPath(scopeSymbol(o.s), x, y, 17);
+    for (const [c, w] of [['#000', 10], [col, 5]])   // the telescope's own symbol, black-edged
+      out.push(`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="square" stroke-linejoin="miter"/>`);
     const right = x < 800;
     out.push(`<text x="${(x + (right ? 36 : -36)).toFixed(0)}" y="${(y + 9).toFixed(0)}" text-anchor="${right ? 'start' : 'end'}" font-size="28" font-weight="700" fill="${col}">${esc(o.s.name)}${p.status ? ' · ' + esc(p.status) : ''}</text>`);
   }
