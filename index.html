@@ -81,6 +81,20 @@
   body.sim #simbar { display: block; }
   .simswitch { font-size: 11px; color: var(--muted); }
   .statusrow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  /* the all-sky window: the camera's live view with each telescope's pointing */
+  #askyopen { margin-top: 6px; width: 100%; }
+  #askymodal { position: fixed; inset: 0; z-index: 600; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55);
+    padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+  #askymodal[hidden] { display: none; }
+  #askywin { position: relative; display: flex; flex-direction: column; gap: 6px; width: min(760px, 100%, calc(100vh - 110px)); max-height: 100%; }
+  #askywin h2 { font-size: 15px; margin: 0; display: flex; justify-content: space-between; align-items: center; }
+  #askydisc { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #05070a; }
+  #askydisc img, #askyc, #askydisc svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
+  #askydisc img { z-index: 0; } #askydisc img.front { z-index: 1; } #askyc { z-index: 2; } #askydisc svg { z-index: 3; overflow: visible; }
+  #askydisc img.fadein { animation: askyfade 0.6s ease-out; }
+  @keyframes askyfade { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #askydisc img.fadein { animation: none; } }
+  #askydisc svg text { font-family: system-ui, sans-serif; paint-order: stroke; stroke: rgba(0,0,0,0.85); stroke-width: 5px; }
   .statusrow .simswitch { white-space: nowrap; }
   .simswitch input { transform: scale(0.85); vertical-align: -2px; margin: 0 3px 0 0; }
   /* tonight's schedule in the panel: the full schedule's timeline, current target and tables, kept minimal */
@@ -191,6 +205,12 @@
 </head>
 <body>
 <div id="simbar">SIMULATED STREAM</div>
+<div id="askymodal" hidden><div id="askywin" class="card" role="dialog" aria-modal="true" aria-labelledby="askytitle">
+  <h2><span id="askytitle">All-sky camera</span><button id="askyclose" class="x" title="Close">×</button></h2>
+  <div id="askydisc"><img id="askyA" class="front" alt="All-sky camera, north up, east left"><img id="askyB" alt=""><canvas id="askyc" width="1024" height="1024"></canvas>
+    <svg id="askyov" viewBox="0 0 1000 1000" aria-hidden="true"><g id="askyg"></g></svg></div>
+  <div id="askyinfo" class="status"></div>
+</div></div>
 <div id="loading" role="status" aria-live="polite">
   <img class="emblem" src="logo/emblem_loading.svg" alt="" aria-hidden="true">
   <h2>Ōtehīwai Mt John Observatory</h2>
@@ -245,6 +265,7 @@
     <tr><td>Sky</td><td id="skystage">–</td></tr>
     <tr><td>Time</td><td id="skytime">–</td></tr>
   </tbody></table>
+  <button id="askyopen" class="btn" type="button" title="The all-sky camera's live view with each telescope's pointing">All-sky view</button>
 </div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="ic-clear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></symbol>
@@ -1855,6 +1876,70 @@ function withStatus(tel, status) {
   }
   return out;
 }
+// ---------- all-sky window: the camera's live view (clouds/sky_view.*, as the full schedule) with each telescope's
+// pointing (its feed or status file on the stream shown) and the Moon, instead of the schedule's targets ----------
+let askyImg = null, askyMask = null;
+const askyXY = (alt, az) => { const r = (90 - alt) / 90 * 500, a = az * Math.PI / 180; return [500 - r * Math.sin(a), 500 - r * Math.cos(a)]; };
+function askyOpen() { $('askymodal').hidden = false; askyRefresh(); $('askyclose').focus(); }
+function askyClose() { $('askymodal').hidden = true; }
+$('askyopen').onclick = askyOpen;
+$('askyclose').onclick = askyClose;
+$('askymodal').addEventListener('click', e => { if (e.target === $('askymodal')) askyClose(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('askymodal').hidden) askyClose(); });
+async function askyRefresh() {
+  if ($('askymodal').hidden) return;
+  const sv = await getJSON('clouds/sky_view.json').catch(() => null);
+  if (sv && sv.utc !== askyImg) {   // load behind the shown frame, then bring it forward: never a blank frame
+    askyImg = sv.utc;
+    const want = sv.utc, url = sv.image + '?t=' + encodeURIComponent(sv.utc);
+    const front = $('askyA').classList.contains('front') ? $('askyA') : $('askyB'), back = front === $('askyA') ? $('askyB') : $('askyA');
+    if (!front.getAttribute('src')) front.src = url;
+    else {
+      back.classList.remove('fadein');
+      back.onload = () => { const swap = () => { if (askyImg !== want) return; back.classList.add('front', 'fadein'); front.classList.remove('front'); };
+        (back.decode ? back.decode() : Promise.resolve()).then(swap, swap); };
+      back.onerror = () => { if (askyImg === want) askyImg = null; };
+      back.src = url;
+    }
+  }
+  const maskOk = sv && sv.cloud_mask && sv.cloud_utc && (Date.now() - new Date(sv.cloud_utc)) / 1000 < 600, c = $('askyc'), g = c.getContext('2d');
+  if (!maskOk) { g.clearRect(0, 0, c.width, c.height); askyMask = null; }
+  else if (sv.cloud_utc !== askyMask) {   // the cloud mask in the warning colour, as the full schedule
+    const want = sv.cloud_utc, im = new Image();
+    askyMask = want;
+    im.onload = () => { if (askyMask !== want) return; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--warn').trim() || '#f0b04a';
+      g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over'; };
+    im.onerror = () => { askyMask = null; };
+    im.src = `${sv.cloud_mask}?t=${encodeURIComponent(sv.cloud_utc)}`;
+  }
+  askyDraw();
+  $('askyinfo').innerHTML = sv ? `Camera ${esc(sv.utc.slice(11, 16))} UTC (${ago(sv.utc, new Date())} ago)` + (maskOk ? ' · cloud outlined' : '') +
+    ` · north up, east left · telescope pointings from their live status${STREAM === 'sim' ? ' (simulated stream)' : ''}` : 'No all-sky frame yet';
+}
+function askyDraw() {
+  const out = [];
+  for (const [d, x, y] of [['N', 500, 38], ['S', 500, 975], ['E', 30, 512], ['W', 970, 512]])   // compass at the rim
+    out.push(`<text x="${x}" y="${y}" text-anchor="middle" font-size="40" font-weight="700" fill="#ffffff">${d}</text>`);
+  if (moonAltAz && moonAltAz.alt > 0) {
+    const [x, y] = askyXY(moonAltAz.alt, moonAltAz.az);
+    out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16" fill="none" stroke="#ffffff" stroke-width="3"/><text x="${(x + 24).toFixed(0)}" y="${(y + 8).toFixed(0)}" font-size="24" fill="#ffffff">Moon</text>`);
+  }
+  const ref = Date.now(), tels = (lastTel && lastTel.telescopes) || {};
+  for (const [id, o] of Object.entries(scopeObjs)) {   // each telescope where it points, in its colour, while its position is live
+    const p = tels[id];
+    if (!p || p.alt_deg == null || p.az_deg == null || p.alt_deg < 0) continue;
+    const t = p.utc || (lastTel && lastTel.updated_utc);
+    if (t && (ref - new Date(t)) / 1000 > (cfg.telescope_stale_after_s ?? 120)) continue;
+    const col = COLORS[o.s.colour % COLORS.length], [x, y] = askyXY(p.alt_deg, p.az_deg), r = 16;
+    for (const [c, w] of [['#000', 9], [col, 4.5]])
+      out.push(`<path d="M${x - r},${y - r}L${x + r},${y + r}M${x - r},${y + r}L${x + r},${y - r}" stroke="${c}" stroke-width="${w}" stroke-linecap="square"/>`);
+    out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="27" fill="none" stroke="${col}" stroke-width="3"/>`);
+    const right = x < 800;
+    out.push(`<text x="${(x + (right ? 36 : -36)).toFixed(0)}" y="${(y + 9).toFixed(0)}" text-anchor="${right ? 'start' : 'end'}" font-size="28" font-weight="700" fill="${col}">${esc(o.s.name)}${p.status ? ' · ' + esc(p.status) : ''}</text>`);
+  }
+  $('askyg').innerHTML = out.join('');
+}
 // polling that keeps going while the page is hidden: a background worker's clock (tick.js), with the page's own timer as
 // a fallback; and an immediate poll the moment the page is shown again
 function keepPolling(fn, ms) {
@@ -1877,6 +1962,7 @@ async function pollLive() {
   updateSky();
   applyWeather(wx);   // before the telescopes, whose closure reasons read the weather
   applyTelescopes(tel);
+  askyRefresh();
   applyRain(rn, Date.now());
   if ($('showalerts').checked) applyAlerts(al); else lastAlerts = al;
 }
