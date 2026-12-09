@@ -868,7 +868,7 @@ function finishedDetail(e) {
     rows.push(['Moon distance', ms || '<span class="status">Moon down</span>']);
   } else rows.push(['Conditions', '<span class="status">not recorded (blocks before the scheduler kept them)</span>']);
   if ((e.results || []).length)
-    rows.push(['Reported', e.results.map(r => `${r.exposure}: ${esc(r.filter || '')} ${r.exptime_s != null ? esc(r.exptime_s) + ' s' : ''} <span class="${r.status === 'good' ? 'okv' : 'bad'}">${esc(r.status)}</span>` +
+    rows.push(['Reported', e.results.map(r => `${r.exposure}: ${esc(r.filter || '')} ${r.exptime_s != null ? esc(r.exptime_standard_s ?? Math.round(r.exptime_s * 10) / 10) + ' s' : ''} <span class="${r.status === 'good' ? 'okv' : 'bad'}">${esc(r.status)}</span>` +
       (r.metrics ? ' ' + Object.entries(r.metrics).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ') : '') + (r.reason ? ` (${esc(r.reason)})` : '')).join('<br>')]);
   const plot = ra != null ? altPlot({ setup: { ra_deg: ra, dec_deg: dec, name: e.name, too: !!e.too }, start_utc: e.start_utc || new Date(mjdMs(e.start_mjd)).toISOString(),
     end_utc: e.end_utc || new Date(mjdMs(e.end_mjd)).toISOString() }, 'observed') : '';
