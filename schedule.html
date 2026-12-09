@@ -103,6 +103,11 @@
   .qt td, .qt th { font-size: 12px; font-variant-numeric: tabular-nums; }
   .qt td:nth-child(1), .qt td:nth-child(3), .qt td:nth-child(4), .qt td:nth-child(5) { white-space: nowrap; }
   .qt tbody tr:nth-child(odd) { background: var(--hover); }
+  /* Remaining fits its card: target, programme and exposures wrap when there is no room, and a narrow card drops RA and
+     Dec (in each target's card when clicked) */
+  #rest td:nth-child(2), #rest td:nth-child(3), #rest td:nth-child(6) { white-space: normal; overflow-wrap: anywhere; }
+  .tablewrap:has(#rest) { container-type: inline-size; }
+  @container (max-width: 420px) { #rest th:nth-child(4), #rest th:nth-child(5), #rest td:nth-child(4), #rest td:nth-child(5) { display: none; } }
   .qt tbody tr[data-id], .qt tbody tr[data-k] { cursor: pointer; }
   a { color: var(--accent); }
   a.ext { text-decoration: none; }
