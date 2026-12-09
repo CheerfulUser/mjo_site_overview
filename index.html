@@ -1893,9 +1893,9 @@ function withStatus(tel, status) {
 // pointing (its feed or status file on the stream shown) and the Moon, instead of the schedule's targets ----------
 let askyImg = null, askyMask = null;
 const askyXY = (alt, az) => { const r = (90 - alt) / 90 * 500, a = az * Math.PI / 180; return [500 - r * Math.sin(a), 500 - r * Math.cos(a)]; };
-function askyOpen() { $('askymodal').hidden = false; askyPlace(); askyRefresh(); $('askyclose').focus(); }
-function askyClose() { $('askymodal').hidden = true; }
-$('askyopen').onclick = askyOpen;
+function askyOpen() { $('askymodal').hidden = false; $('askyopen').classList.add('on'); askyPlace(); askyRefresh(); }
+function askyClose() { $('askymodal').hidden = true; $('askyopen').classList.remove('on'); }
+$('askyopen').onclick = () => ($('askymodal').hidden ? askyOpen() : askyClose());   // the button opens and closes the window
 $('askyclose').onclick = askyClose;
 // placed against the telescope panel's place on the right, whether that panel is open or not, so it never moves when a
 // telescope is opened; as large as the space to the left-hand panels allows
