@@ -858,7 +858,8 @@ function groupExp(ex) {   // [[filter, s], ...] as 'R 5 s × 10, g 60 s'
 function finishedDetail(e) {
   const S = e.samples || [], prog = (disp.programmes || {})[e.programme] || {}, [ra, dec] = blockPos(e);
   const lim = disp.sky && disp.sky.limits && disp.sky.limits.closure || {}, maxExt = Math.max(...S.map(x => x.cloud_ext_mag ?? -1));
-  const rows = [['Time', `${local(new Date(e.start_utc || mjdMs(e.start_mjd)))}–${local(new Date(e.end_utc || mjdMs(e.end_mjd)))} local`],
+  const rows = [['Target', `<b>${esc(e.target || e.name)}</b>${e.unscheduled ? ' <span class="status">(not scheduled)</span>' : ''}`],
+    ['Time', `${local(new Date(e.start_utc || mjdMs(e.start_mjd)))}–${local(new Date(e.end_utc || mjdMs(e.end_mjd)))} local`],
     ['Programme', `<b>${esc(e.programme_id || prog.programme_id || e.programme)}</b> · ${esc(prog.name || '')}`]];
   if (ra != null) rows.push(['RA, Dec (J2000)', `${hms(ra, true)} ${hms(dec, false)}${e.moving ? ' <span class="status">(moving, at the start)</span>' : ''}`]);
   if (e.status !== 'done' && e.reason) rows.push(['Why it stopped', `<span class="bad">${esc(e.reason || 'stopped')}</span>`]);
