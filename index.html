@@ -1838,11 +1838,13 @@ function drawPanelSchedule(sch, tp, id) {
     return g.map(v => `${v.t}s${v.n > 1 ? '×' + v.n : ''}`).join(', '); };
   $('dtl').innerHTML = panelTimeline(sch, tp, id);
   // the current target: the block under way, the flats or darks running, a dome move, or why there is none
-  const fl = sch.flats || {}, cal = sch.calibration || {}, act = sch.action;
+  // the advice is the stopping signal: over advice_stale_after_s old (live view) it counts as close
+  const adviceStale = mode === 'live' && (Date.now() - new Date(sch.utc)) / 1000 > (cfg.advice_stale_after_s ?? 60);
+  const fl = sch.flats || {}, cal = sch.calibration || {}, act = adviceStale ? 'close' : sch.action;
   const mark = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>';
   const words = r => String(r).replace(/^wind_speed_kmh (\S+) > (\S+)/, 'wind $1 km/h (limit $2)').replace(/^wind_gust_kmh (\S+) > (\S+)/, 'gust $1 km/h (limit $2)')
     .replace(/^humidity_pct (\S+) > (\S+)/, 'humidity $1 % (limit $2)').replace(/^weather state \d+ s old/, 'weather data stale');   // as the full schedule
-  const why = [].concat(sch.reason || []).map(words).join(', ');
+  const why = adviceStale ? `closed: scheduler advice over ${Math.round((cfg.advice_stale_after_s ?? 60) / 60)} min old` : [].concat(sch.reason || []).map(words).join(', ');
   let now = null;
   if (['start', 'continue', 'interrupt'].includes(act) && sch.block && sch.block.setup) now = `<b>${esc(sch.block.setup.name)}</b> · ${esc(sch.block.setup.programme_id)}`;
   else if (act === 'flats') { const x = (fl.sets || []).find(x => x.id === fl.active); now = `<b>${esc(x ? x.name : 'Sky flats')}</b> · ${esc(calPid)}`; }
