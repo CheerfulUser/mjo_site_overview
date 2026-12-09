@@ -2257,7 +2257,16 @@ function updateSparks(t) {
     if (age > 1.2) { scene.remove(sp.pts); sp.pts.geometry.dispose(); sp.pts.material.dispose(); sparks.splice(i, 1); }
   }
 }
-function clashSound() {   // synthesised: a noise crack, a falling buzz and a low hum (browsers allow it after a click or tap)
+const clashAudio = new Audio('sound/lightsaber-clash.mp3');   // the clash sound effect
+clashAudio.preload = 'auto';
+function clashSound() {   // the clash recording; the synthesised clash if it cannot play (browsers allow sound after a click or tap)
+  try {
+    clashAudio.currentTime = 0;
+    const p = clashAudio.play();
+    if (p && p.catch) p.catch(() => clashSynth());
+  } catch (e) { clashSynth(); }
+}
+function clashSynth() {   // a noise crack, a falling buzz and a low hum
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
