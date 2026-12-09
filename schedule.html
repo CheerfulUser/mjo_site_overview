@@ -785,7 +785,12 @@ function drawSchedule() {
       `<tr><td>Dome</td><td>${esc((disp.dome || {}).state || '–')}${(disp.dome || {}).telemetry ? ' <span class="status">(from the telescope)</span>' : ' <span class="status">(as advised; no live status)</span>'}</td></tr></tbody></table>`);
   } else if (act === 'flats' && curItem) put('curbody', flatRows(curItem.x, true));
   else if (act === 'calibrate' && curItem) put('curbody', darkRows(curItem.x, true));
-  else put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
+  else if (!cur && disp.telescope && disp.telescope.current_target) {   // the telescope reports a target outside the schedule
+    const tl = disp.telescope;
+    put('curbody', `<div class="target">${esc(tl.current_target)}</div><table class="kv"><tbody>` +
+      `<tr><td>Reported by</td><td>the telescope: ${esc(tl.status || '')}${tl.exposing ? ' · exposing' : ''}${tl.filter ? ' · ' + esc(tl.filter) : ''}</td></tr>` +
+      `<tr><td>Schedule</td><td>${esc([].concat(disp.reason || []).map(words).join(', ') || act)}</td></tr></tbody></table>`);
+  } else put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
   put('nxtbody', nextCard(ahead[0]));
   const row = i => {
     if (i.kind === 'flat') {   // click for the flat plan, as for a science target

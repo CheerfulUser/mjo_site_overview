@@ -1802,6 +1802,7 @@ function drawPanelSchedule(sch) {
   else if (act === 'flats') { const x = (fl.sets || []).find(x => x.id === fl.active); now = `<b>${esc(x ? x.name : 'Sky flats')}</b> · ${esc(calPid)}`; }
   else if (act === 'calibrate') { const x = (cal.sets || []).find(x => x.id === cal.active); now = `<b>${esc(x ? x.name : 'Darks')}</b> · ${esc(calPid)}`; }
   else if (act === 'open_dome' || act === 'close_dome') now = `<b>${act === 'open_dome' ? 'Open' : 'Close'} the dome</b>`;
+  if (!now && sch.telescope && sch.telescope.current_target) now = `<b>${esc(sch.telescope.current_target)}</b> <span style="color:var(--muted)">(reported by the telescope)</span>`;
   $('dnow').innerHTML = `${mark}Current target: ${now || `<span style="color:var(--muted)">none${why ? ': ' + esc(why) : ''}</span>`}`;
   // everything still to come, in time order: dome moves, sky flats, the science queue, then the darks
   const items = [];
