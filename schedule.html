@@ -871,7 +871,7 @@ function finishedDetail(e) {
     rows.push(['Humidity, air', `${range(S.map(x => x.humidity_pct), 0, ' %') || '–'} · ${range(S.map(x => x.temperature_c), 1, ' °C') || '–'}`]);
     const ms = range(S.map(x => x.moon_sep_deg), 0, '°');
     rows.push(['Moon distance', ms || '<span class="status">Moon down</span>']);
-  } else rows.push(['Conditions', '<span class="status">not recorded (blocks before the scheduler kept them)</span>']);
+  } else rows.push(['Conditions', `<span class="status">not recorded (${e.unscheduled ? 'observed outside the schedule' : 'blocks before the scheduler kept them'})</span>`]);
   if ((e.results || []).length)
     rows.push(['Reported', e.results.map(r => `${r.exposure}: ${esc(r.filter || '')} ${r.exptime_s != null ? esc(r.exptime_standard_s ?? Math.round(r.exptime_s * 10) / 10) + ' s' : ''} <span class="${r.status === 'good' ? 'okv' : 'bad'}">${esc(r.status)}</span>` +
       (r.metrics ? ' ' + Object.entries(r.metrics).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ') : '') + (r.reason ? ` (${esc(r.reason)})` : '')).join('<br>')]);
@@ -1294,12 +1294,12 @@ function drawTimeline() {
     const r = runs[runs.length - 1];
     if (r && b.a - r.e < 60e3) { r.e = Math.max(r.e, b.e); r.names.push(b.name); } else runs.push({ a: b.a, e: b.e, names: [b.name] });
   }
-  for (const r of runs)
-    out.push(`<rect x="${P(r.a)}" y="0" width="${W(r.a, r.e)}" height="100%" fill="${TL.science}" data-tip="Science ${hm(r.a)}–${hm(r.e)}: ${esc(r.names.length > 3 ? r.names.length + ' targets' : r.names.join(', '))}"/>`);
   for (const c of disp.closures || []) {
     const a = +new Date(c.start_utc), e = c.ongoing ? tn : +new Date(c.end_utc);
     out.push(`<rect x="${P(a)}" y="0" width="${W(a, Math.max(e, a + 30e3))}" height="100%" fill="${TL.weather}" data-tip="Weather: ${esc((c.reasons || []).join(', ') || 'closed')} ${hm(a)}–${c.ongoing ? 'now' : hm(e)}"/>`);
   }
+  for (const r of runs)   // after the weather: what the telescope observed shows even while the scheduler held back
+    out.push(`<rect x="${P(r.a)}" y="0" width="${W(r.a, r.e)}" height="100%" fill="${TL.science}" data-tip="Science ${hm(r.a)}–${hm(r.e)}: ${esc(r.names.length > 3 ? r.names.length + ' targets' : r.names.join(', '))}"/>`);
   out.push('</g>');   // the bar ends; the now line stands out of it, unclipped
   if (tn > t0 && tn < t1)   // now: taller than the bar, white on a dark edge
     out.push(`<line x1="${P(tn)}" x2="${P(tn)}" y1="-6" y2="18" stroke="#000000" stroke-width="5" stroke-linecap="round"/>` +

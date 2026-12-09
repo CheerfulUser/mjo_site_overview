@@ -1776,11 +1776,11 @@ function panelTimeline(sch) {
     const r = runs[runs.length - 1];
     if (r && b.a - r.e < 60e3) { r.e = Math.max(r.e, b.e); r.names.push(b.name); } else runs.push({ a: b.a, e: b.e, names: [b.name] });
   }
-  for (const r of runs) out.push(`<rect x="${P(r.a)}" y="0" width="${W(r.a, r.e)}" height="100%" fill="${TL.science}">${tip(`Science ${hmLocal(r.a)}–${hmLocal(r.e)}: ${r.names.length > 3 ? r.names.length + ' targets' : r.names.join(', ')}`)}</rect>`);
   for (const c of sch.closures || []) {
     const a = +new Date(c.start_utc), e = c.ongoing ? tn : +new Date(c.end_utc);
     out.push(`<rect x="${P(a)}" y="0" width="${W(a, Math.max(e, a + 30e3))}" height="100%" fill="${TL.weather}">${tip(`Weather: ${(c.reasons || []).join(', ') || 'closed'} ${hmLocal(a)}–${c.ongoing ? 'now' : hmLocal(e)}`)}</rect>`);
   }
+  for (const r of runs) out.push(`<rect x="${P(r.a)}" y="0" width="${W(r.a, r.e)}" height="100%" fill="${TL.science}">${tip(`Science ${hmLocal(r.a)}–${hmLocal(r.e)}: ${r.names.length > 3 ? r.names.length + ' targets' : r.names.join(', ')}`)}</rect>`);   // over the weather
   out.push('</g>');
   if (tn > t0 && tn < t1) out.push(`<line x1="${P(tn)}" x2="${P(tn)}" y1="-4" y2="13" stroke="#000000" stroke-width="4.5" stroke-linecap="round"/>` +
     `<line x1="${P(tn)}" x2="${P(tn)}" y1="-4" y2="13" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">${tip(`Now ${hmLocal(tn)}`)}</line>`);
