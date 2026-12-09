@@ -157,7 +157,7 @@
 // Dynamic schedule for one telescope (?tel=moa|bc): the all-sky camera (clouds/sky_view.*, mjo_feeds sky_view.py; zenith at
 // the centre, radius linear in zenith distance, north up, east left) with the cloud boundaries, the Moon's exclusion
 // zone, the altitude limits, the wind, the current (Takapo circle) and next (tussock square) targets and any alert or
-// target of opportunity that jumped the queue (blinking red star); and the
+// target of opportunity that jumped the queue (a red star flashing for alert_flash_s after the jump); and the
 // scheduler's advice (schedule/dispatch_<tel>.json, otehiwai_po run.py). Everything is polled every config poll_seconds.
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -169,7 +169,9 @@ let RT = params.get('t') ? +new Date(params.get('t')) : null, finalDisp = null, 
 const nowT = () => REPLAY && RT != null ? new Date(RT) : T0 || new Date();
 const NAMES = { moa: 'MOA-II 1.8 m', bc: 'B&C 0.6 m', one_metre: 'One Metre', oc: 'OC 0.6 m' };
 const CARD = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-let cfg = { poll_seconds: 5, weather_stale_after_s: 600, warn_fraction: 0.8, timezone: 'Pacific/Auckland', closure_rules: {} };
+let cfg = { poll_seconds: 5, weather_stale_after_s: 600, warn_fraction: 0.8, timezone: 'Pacific/Auckland', closure_rules: {}, alert_flash_s: 120 };
+// an alert or target of opportunity that jumped the queue flashes for config alert_flash_s after the jump, then is a normal target
+const flashing = b => !!(b && b.jumped_utc) && (+nowT() - new Date(b.jumped_utc)) / 1000 < cfg.alert_flash_s;
 let observer = null, disp = null, wx = null, sv = null, lastImg = null, lastMask = null;
 let selId = null;   // queue target clicked in the list (its planned position drawn as a purple triangle)
 
@@ -337,7 +339,7 @@ function drawSky() {
     }
   }
   put('gRest', out.join('')); out = [];
-  // alerts and targets of opportunity that jumped the queue (runner jumped_utc): a blinking red star
+  // alerts and targets of opportunity that jumped the queue (runner jumped_utc): a red star flashing for alert_flash_s
   const star = (x, y, R) => {
     const p = [];
     for (let k = 0; k < 10; k++) {
@@ -347,7 +349,7 @@ function drawSky() {
     return p.join(' ');
   };
   if (disp && observer) {
-    const jumped = [].concat(disp.block && disp.block.jumped_utc ? [disp.block] : [], (disp.queue || []).filter(q => q.jumped_utc));
+    const jumped = [].concat(flashing(disp.block) ? [disp.block] : [], (disp.queue || []).filter(flashing));
     for (const q of jumped) {
       const p = pos(q.setup);
       if (!p || p.alt < -2) continue;
@@ -653,7 +655,7 @@ function setupRows(b, started, now) {
   if (s.links && s.links.length) rows.push(['More info', s.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ') +
     (s.source ? ` <span class="status">(from ${esc(s.source)})</span>` : '')]);
   if (s.visits_left > 1 || s.cadence_s) rows.push(['Visits', `${s.visits_left} left` + (s.cadence_s ? `, every ${(s.cadence_s / 60).toFixed(0)} min` : '')]);
-  const jump = b.jumped_utc ? ` <span class="jumptxt jump" title="Jumped the queue">★ jumped the queue ${hm(b.jumped_utc)} UTC</span>` : '';
+  const jump = flashing(b) ? ` <span class="jumptxt jump" title="Jumped the queue">★ jumped the queue ${hm(b.jumped_utc)} UTC</span>` : '';
   return `<div class="target">${esc(s.name)}${jump}</div><table class="kv"><tbody>` + rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('') + '</tbody></table>';
 }
 
@@ -786,7 +788,7 @@ function drawSchedule() {
       return `<tr><td>${when}</td><td>${esc(label(i))}</td><td>${i.kind === 'dark' ? esc(calPid) : ''}</td><td></td><td></td><td>${what}</td><td></td></tr>`;
     }
     const q = i.q, s = q.setup;
-    return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${q.jumped_utc ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
+    return `<tr data-id="${esc(q.id)}" title="Show where it will be at its start; ${hm(q.start_utc)} UTC"><td>${local(new Date(q.start_utc))}</td><td>${flashing(q) ? '<span class="jumptxt jump" title="Jumped the queue">★</span> ' : ''}${esc(s.name)}${s.links && s.links.length ? ` <a class="ext" href="${esc(s.links[0].url)}" target="_blank" rel="noopener" title="${esc(s.links[0].label)}">↗</a>` : ''}${s.moving ? ' <span class="status">(moving)</span>' : ''}</td><td>${esc(s.programme_id)}</td>` +
       `${(() => { if (!s.moving) return `<td>${esc(s.ra_hms.slice(0, 8))}</td><td>${esc(s.dec_dms)}</td>`;
         const [ra, dec] = radecAt(s, nowT()); return `<td title="now">${hms(ra, true).slice(0, 8)}</td><td title="now">${hms(dec, false)}</td>`; })()}<td>${(s.exposures || []).map(e => `${esc(e.filter)} ${esc(e.exptime)}s×${esc(e.count)}`).join(', ')}</td><td>${s.alt_deg.toFixed(0)}°</td></tr>` +
       (q.id === selId ? `<tr class="detail"><td colspan="7">${setupRows(q, false, true)}${altPlot(q)}</td></tr>` : '');
