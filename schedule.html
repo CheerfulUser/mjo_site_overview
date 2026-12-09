@@ -1191,7 +1191,8 @@ $('findform').addEventListener('submit', async e => {
 });
 $('findclear').onclick = () => { found = null; $('findq').value = ''; put('findres', ''); drawSky(); };
 // a click on the sky: with Sample cloud on, marks that point (fixed in alt/az, as the cloud map is) and reports the
-// cloud extinction there; off, opens the target drawn nearest the click (current or next: its card; later: its row)
+// cloud extinction there; off, opens the target drawn nearest the click (current or next: its card; later: its row), and
+// a click away from every target closes the open one
 let sampling = false;
 const TARGET_HIT = 34;   // SVG units (the sky is 1000 across): a little beyond the current target's ring
 $('sampleCloud').onclick = () => {
@@ -1221,7 +1222,10 @@ $('ov').addEventListener('click', e => {
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
   if (!sampling) {
     const hit = targetAt(p.x, p.y);
-    if (!hit) return;
+    if (!hit) {   // a click away from every target deselects the open one
+      if (selId) { selId = null; drawSchedule(); drawSky(); }
+      return;
+    }
     if (hit.kind === 'cur' || hit.kind === 'nxt') { $(hit.kind).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
     selId = hit.q.id;   // as a click on its row: the row opens and its start position is marked on the sky
     drawSchedule();
