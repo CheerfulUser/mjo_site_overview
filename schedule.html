@@ -1201,6 +1201,8 @@ $('sampleCloud').onclick = () => {
   $('sampleCloud').setAttribute('aria-pressed', String(sampling));
   $('ov').classList.toggle('sampling', sampling);
 };
+// the schedule's scrolling element: the right column on a wide screen, the page when the layout stacks
+const scheduleScroller = () => { const r = $('right'); return r.scrollHeight > r.clientHeight + 1 && getComputedStyle(r).overflowY !== 'visible' ? r : window; };
 function targetAt(x, y) {   // the drawn target nearest (x, y) within TARGET_HIT: {kind: 'cur'|'nxt'|'rest', q}
   if (!disp || !observer) return null;
   const t = nowT(), { cur, nxt } = currentAndNext(), cands = [];
@@ -1222,8 +1224,8 @@ $('ov').addEventListener('click', e => {
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
   if (!sampling) {
     const hit = targetAt(p.x, p.y);
-    if (!hit) {   // a click away from every target deselects the open one
-      if (selId) { selId = null; drawSchedule(); drawSky(); }
+    if (!hit) {   // a click away from every target deselects the open one and returns the schedule to its top
+      if (selId) { selId = null; drawSchedule(); drawSky(); scheduleScroller().scrollTo({ top: 0, behavior: 'smooth' }); }
       return;
     }
     if (hit.kind === 'cur' || hit.kind === 'nxt') { $(hit.kind).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
@@ -1231,7 +1233,7 @@ $('ov').addEventListener('click', e => {
     drawSchedule();
     drawSky();
     const tr = document.querySelector(`#restbody tr[data-id="${CSS.escape(hit.q.id)}"]`);
-    if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'start' });   // the row at the top, its details below it
     return;
   }
   const h = fromXY(p.x, p.y);
