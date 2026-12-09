@@ -8,11 +8,11 @@
   /* Mackenzie theme: colours of the place, sampled from the site imagery (upgrade_lead/site_colour_schemes): tussock
      panels, Takapo (Lake Tekapo) turquoise and Takamana (Lake Alexandrina) blue for accents, headings and edges;
      telescope and status colours checked for colour-blind separation and contrast (check_palette.py) */
-  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --takapo: #308493; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #5c2a80; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; --contours: url(motifs/contours_light.png); color-scheme: light; }
+  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --sim: #6b4fa3; --takapo: #308493; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #5c2a80; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; --contours: url(motifs/contours_light.png); color-scheme: light; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --takapo: #64c7d8; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
+    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --sim: #a98be0; --takapo: #64c7d8; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   }
-  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --takapo: #64c7d8; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
+  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --sim: #a98be0; --takapo: #64c7d8; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
   body { position: fixed; inset: 0; }  /* iOS Safari scrolls a body wider than the screen despite overflow: hidden */
   #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }  /* labels never widen the page */
@@ -75,6 +75,10 @@
   #detail h4 { margin: 8px 0 0; font-size: 13px; }
   #detail h4.qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   #detail h4.qhead .btn { font-weight: 400; text-decoration: none; }
+  /* the simulated stream: a fixed tag at the top of the page while it is shown */
+  #simbar { display: none; position: fixed; top: env(safe-area-inset-top, 0px); left: 50%; transform: translateX(-50%); z-index: 400; background: var(--sim);
+    color: #ffffff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 14px; border-radius: 0 0 7px 7px; pointer-events: none; }
+  body.sim #simbar { display: block; }
   /* tonight's schedule in the panel: the full schedule's timeline, current target and tables, kept minimal */
   #dsch { display: none; flex-direction: column; flex: 1 1 0; min-height: 0; }
   #dtl { font-size: 11px; color: var(--muted); }
@@ -182,6 +186,7 @@
 </style>
 </head>
 <body>
+<div id="simbar">SIMULATED STREAM</div>
 <div id="loading" role="status" aria-live="polite">
   <img class="emblem" src="logo/emblem_loading.svg" alt="" aria-hidden="true">
   <h2>Ōtehīwai Mt John Observatory</h2>
@@ -199,6 +204,7 @@
       <label><input id="plabels" type="checkbox"> Place names</label></div>
     <div class="optrow"><label><input id="showalerts" type="checkbox"> Alert targets</label>
       <label><input id="showclouds" type="checkbox" checked> Clouds</label></div>
+    <div class="optrow"><span id="streams"><button id="s-real" class="btn on" title="The telescopes' own telemetry and the schedules it drives">Real</button> <button id="s-sim" class="btn" title="The simulated telescopes' telemetry and the schedules it drives">Simulated</button></span></div>
     <div class="optrow"><span id="modes"><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button>
       <a id="bugreport" class="btn" href="https://github.com/CheerfulUser/mjo_site_overview/issues" target="_blank" rel="noopener" title="Report a problem with the monitor">Report bug</a></span></div>
   </div>
@@ -358,6 +364,12 @@ function withExtinction(material) {
 }
 const CARDINALS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const params = new URLSearchParams(location.search);
+// the stream shown: the telescopes' own telemetry ('real') or their simulation's ('sim'), with the schedules each drives;
+// from ?stream=, else this browser's last choice, else real
+let STREAM = ['real', 'sim'].includes(params.get('stream')) ? params.get('stream') :
+  (() => { try { return localStorage.getItem('mjo_stream') === 'sim' ? 'sim' : 'real'; } catch (e) { return 'real'; } })();
+const schedDir = id => `schedule/${id}/${STREAM === 'sim' ? 'sim/' : ''}`;
+const streamQ = () => STREAM === 'sim' ? '&stream=sim' : '';
 const $ = id => document.getElementById(id);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });  // 1 m to 300 km in one scene
@@ -883,7 +895,7 @@ function applyTelescopes(st) {
 function showDetail(id) {
   selected = id;
   const o = scopeObjs[id], p = siteClosure((lastTel && lastTel.telescopes && lastTel.telescopes[id]) || null, id) || {}, d = o.derived || {};
-  $('dname').textContent = o.s.name;
+  $('dname').textContent = o.s.name + (STREAM === 'sim' && (cfg.status_telescopes || []).includes(id) ? ' (simulated)' : '');
   const cc = condClass(p);
   const rows = [
     ['Condition', `<span class="${cc === 'fault' ? 'bad' : cc === 'weather' ? 'warn' : ''}">${esc(condText(p))}</span>`],
@@ -906,7 +918,7 @@ function showDetail(id) {
   const q = (p.queue && p.queue.length) ? p.queue : [];
   const ds = (cfg.dynamic_schedule || []).includes(id);
   $('dsched').style.display = ds ? '' : 'none';
-  if (ds) $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id);
+  if (ds) $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id) + streamQ();
   $('dsched').dataset.tel = id;
   $('dqueue').innerHTML = q.length
     ? q.map(e => `<tr><td>${esc(e.start_utc)}</td><td>${esc(e.target)}</td><td>${esc(e.filter)}</td><td>${esc(e.exposure_s)}</td><td>${esc(e.program)}</td></tr>`).join('')
@@ -1708,7 +1720,7 @@ const schedules = {};
 const nightDate = (t, back = 0) => new Date(t.getTime() - (13 + 24 * back) * 3600e3).toLocaleDateString('en-CA', { timeZone: cfg.timezone || 'Pacific/Auckland' });
 async function getSchedule(id) {
   for (const back of [0, 1]) {
-    const d = nightDate(new Date(), back), s = await getJSON(`schedule/${id}/${d}_${id}_schedule.json`).catch(() => null);
+    const d = nightDate(new Date(), back), s = await getJSON(`${schedDir(id)}${d}_${id}_schedule.json`).catch(() => null);
     if (s) return s;
   }
   return null;
@@ -1803,11 +1815,11 @@ function drawPanelSchedule(sch) {
   $('dcompl').innerHTML = done.length ? done.map(e => `<tr><td>${t(e)}</td><td>${esc(e.name)}</td><td>${esc(pid(e))}</td><td>${good(e)}</td></tr>`).join('') : '<tr><td colspan="4">None yet</td></tr>';
   $('dfail').innerHTML = failed.length ? failed.map(e => `<tr><td>${t(e)}</td><td>${esc(e.name)}</td><td>${esc(pid(e))}</td><td>${esc(shortWhy(e.reason))}</td></tr>`).join('') : '<tr><td colspan="4">None</td></tr>';
 }
-// live telescope status (config status_telescopes): status/<tel>/<date>_<tel>_status.json, written by the telescope into
+// live telescope status (config status_telescopes): status/<tel>/<stream>/<date>_<tel>_status.json, written by the telescope (or its simulation) into
 // the observatory folder and synced here every 5 s; the latest state, overwritten in place
 async function getStatus(id) {
   for (const back of [0, 1]) {
-    const d = nightDate(new Date(), back), s = await getJSON(`status/${id}/${d}_${id}_status.json`).catch(() => null);
+    const d = nightDate(new Date(), back), s = await getJSON(`status/${id}/${STREAM}/${d}_${id}_status.json`).catch(() => null);
     if (s) return s;
   }
   return null;
@@ -1818,6 +1830,7 @@ function withStatus(tel, status) {
   const out = { ...(tel || {}), telescopes: { ...((tel && tel.telescopes) || {}) } };
   const ref = Date.now();
   for (const [id, s] of Object.entries(status)) {
+    if (STREAM === 'sim') delete out.telescopes[id];   // the simulated stream: only the simulation's state, never the real feed
     if (!s || !s.utc || out.telescopes[id] || !fresh(s.utc, ref)) continue;
     const age = (ref - new Date(s.utc)) / 1000;
     out.telescopes[id] = { ...s, status: (s.status || '') + (age > cfg.telescope_stale_after_s ? ` (stale, ${ago(s.utc, ref)})` : '') };
@@ -1980,6 +1993,25 @@ async function setMode(m, dateStr) {
     pollLive();
   }
 }
+// the Real / Simulated toggle: swaps the telemetry and schedules shown, remembered in this browser and kept in the address
+function applyStream() {
+  $('s-real').classList.toggle('on', STREAM === 'real');
+  $('s-sim').classList.toggle('on', STREAM === 'sim');
+  document.body.classList.toggle('sim', STREAM === 'sim');
+}
+function setStream(v) {
+  STREAM = v;
+  try { localStorage.setItem('mjo_stream', v); } catch (e) { /* not remembered */ }
+  const q = new URLSearchParams(location.search);
+  if (v === 'sim') q.set('stream', 'sim'); else q.delete('stream');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  for (const k of Object.keys(schedules)) delete schedules[k];
+  applyStream();
+  if (mode === 'live') pollLive();
+}
+$('s-real').onclick = () => setStream('real');
+$('s-sim').onclick = () => setStream('sim');
+applyStream();
 $('m-live').onclick = () => setMode('live');
 $('m-replay').onclick = () => setMode('replay');
 $('rdate').onchange = async e => {
@@ -2071,7 +2103,7 @@ document.querySelector('#wind .top').addEventListener('click', () => {
 $('dsched').addEventListener('click', () => {
   const id = $('dsched').dataset.tel;
   if (!id) return;
-  $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id) +
+  $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id) + streamQ() +
     (mode === 'replay' && replay ? `&date=${nightDate(now())}&t=${now().toISOString().slice(0, 19)}Z` : '');
 });
 function updatePanelSummary() {

@@ -6,11 +6,11 @@
 <title>Dynamic Schedule</title>
 <style>
   /* Mackenzie theme, as index.html: tussock panels, Takapo turquoise and Takamana blue accents */
-  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --contours: url(motifs/contours_light.png); --takapo: #308493; --tussock: #8c6c1f; color-scheme: light; }
+  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --contours: url(motifs/contours_light.png); --sim: #6b4fa3; --takapo: #308493; --tussock: #8c6c1f; color-scheme: light; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
+    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --sim: #a98be0; --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
   }
-  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
+  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --contours: url(motifs/contours_dark.png); --sim: #a98be0; --takapo: #64c7d8; --tussock: #d9af54; color-scheme: dark; }
   /* markers on the camera image (always a night sky): the bright Takapo and tussock of the dark theme */
   :root { --sky-takapo: #64c7d8; --sky-tussock: #d9af54; --sky-bad: #ff6f6f; --sky-warn: #f0b04a; --sky-wind: #8ddde7; --sky-purple: #a98be0; --sky-lsst: #e5b8ff; --sky-green: #6fdc8c; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; font-size: 13px; }
@@ -18,6 +18,11 @@
   #banner { grid-column: 1 / -1; display: none; padding: 10px 16px; font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 0.01em; }
   #banner.bad { display: block; background: #b3261e; animation: pulse 1.6s ease-in-out infinite; }
   #banner.warn { display: block; background: #a86a00; }
+  /* the simulated stream: a fixed tag at the top of the page while it is shown */
+  #simbar { display: none; position: fixed; top: env(safe-area-inset-top, 0px); left: 50%; transform: translateX(-50%); z-index: 400; background: var(--sim);
+    color: #ffffff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 14px; border-radius: 0 0 7px 7px; pointer-events: none; }
+  body.sim #simbar { display: block; }
+  #stream.on { background: var(--sim); color: #ffffff; border-color: var(--sim); }
   #banner .sub { display: block; font-size: 14px; font-weight: 600; margin-top: 2px; }
   @keyframes pulse { 50% { background: #7a1210; } }
   @media (prefers-reduced-motion: reduce) { #banner.bad { animation: none; } }
@@ -122,6 +127,7 @@
 </style>
 </head>
 <body>
+<div id="simbar">SIMULATED STREAM</div>
 <div id="banner"></div>
 <div id="left"><div id="windbox"><div class="status">Wind</div><div class="v" id="windv">–</div><div id="windd" class="status"></div></div><div id="sky">
   <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
@@ -134,7 +140,7 @@
     <div id="findres" class="status"></div></div></div>
 <div id="right">
   <div class="card">
-    <h1><span id="title">Dynamic schedule</span><span><a class="btn" href="./">Site monitor</a> <button id="theme" class="btn" title="Colour theme">Auto</button></span></h1>
+    <h1><span id="title">Dynamic schedule</span><span><button id="stream" class="btn" title="Swap between the telescope's own telemetry and its simulation, with the schedule each drives">Real</button> <a id="home" class="btn" href="./">Site monitor</a> <button id="theme" class="btn" title="Colour theme">Auto</button></span></h1>
     <div class="status" id="clock"></div>
     <div style="margin-top:6px"><span id="action" class="pill">–</span> <span id="reason" class="status"></span></div>
     <table class="lim" style="margin-top:6px"><tbody id="limits"></tbody></table>
@@ -162,6 +168,11 @@
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const TEL = params.get('tel') || 'moa';
+// the stream shown: the telescope's own telemetry ('real') or its simulation's ('sim'), with the schedule each drives;
+// from ?stream=, else this browser's last choice, else real
+const STREAM = ['real', 'sim'].includes(params.get('stream')) ? params.get('stream') :
+  (() => { try { return localStorage.getItem('mjo_stream') === 'sim' ? 'sim' : 'real'; } catch (e) { return 'real'; } })();
+const schedDir = t => `schedule/${t}/${STREAM === 'sim' ? 'sim/' : ''}`;
 const T0 = params.get('time') ? new Date(params.get('time')) : null;   // development: draw the sky at this time
 // replay (?date=YYYY-MM-DD, optional &t=ISO): that night's final schedule file, at a time picked on the timeline
 const RDATE = params.get('date'), REPLAY = !!RDATE;
@@ -963,28 +974,29 @@ const nightDate = (t, back = 0) => new Date(t.getTime() - (13 + 24 * back) * 360
 async function getSchedule() {
   const t = new Date();
   for (const back of [0, 1]) {
-    const d = nightDate(t, back), s = await getJSON(`schedule/${TEL}/${d}_${TEL}_schedule.json`);
+    const d = nightDate(t, back), s = await getJSON(`${schedDir(TEL)}${d}_${TEL}_schedule.json`);
     if (s) return s;
   }
   return null;
 }
 // live telescope position: the site's telescope feed (telescope_state.json) where it has this telescope, else the
-// telescope's own status file (status/<tel>/<date>_<tel>_status.json, synced every 5 s); live while no older than
+// telescope's own status file (status/<tel>/<stream>/<date>_<tel>_status.json, synced every 5 s; the simulated stream uses
+// only its status file); live while no older than
 // telescope_stale_after_s
 let telFeed = null, telStatus = null;
 async function getTelStatus() {
-  for (const back of [0, 1]) { const s = await getJSON(`status/${TEL}/${nightDate(new Date(), back)}_${TEL}_status.json`); if (s) return s; }
+  for (const back of [0, 1]) { const s = await getJSON(`status/${TEL}/${STREAM}/${nightDate(new Date(), back)}_${TEL}_status.json`); if (s) return s; }
   return null;
 }
 function telLive() {
-  const f = telFeed && telFeed.telescopes && telFeed.telescopes[TEL];
+  const f = STREAM !== 'sim' && telFeed && telFeed.telescopes && telFeed.telescopes[TEL];   // the simulated stream: its own status only
   const p = f ? { ...f, utc: f.utc || f.updated_utc || telFeed.updated_utc } : telStatus;
   if (!p || !p.utc || p.alt_deg == null || p.az_deg == null) return null;
   return (Date.now() - new Date(p.utc)) / 1000 <= (cfg.telescope_stale_after_s ?? 120) ? p : null;
 }
 // ---------- replay: the final schedule file of the night, viewed at a chosen time ----------
 async function loadReplay() {
-  finalDisp = await getJSON(`schedule/${TEL}/${RDATE}_${TEL}_schedule.json`);
+  finalDisp = await getJSON(`${schedDir(TEL)}${RDATE}_${TEL}_schedule.json`);
   if (!finalDisp) return;
   const sky = finalDisp.sky || {};
   if (RT == null) RT = sky.night_end_utc ? +new Date(sky.night_end_utc) : Date.now();
@@ -1077,7 +1089,7 @@ async function resolveTarget(q) {
   // tonight's targets: this telescope's schedule, then the other telescopes'
   const scheds = [[TEL, disp]];
   for (const t of (cfg.dynamic_schedule || []).filter(t => t !== TEL)) {
-    for (const back of [0, 1]) { const s = await getJSON(`schedule/${t}/${nightDate(new Date(), back)}_${t}_schedule.json`); if (s) { scheds.push([t, s]); break; } }
+    for (const back of [0, 1]) { const s = await getJSON(`${schedDir(t)}${nightDate(new Date(), back)}_${t}_schedule.json`); if (s) { scheds.push([t, s]); break; } }
   }
   for (const exact of [true, false]) {
     for (const [t, s] of scheds) {
@@ -1250,9 +1262,20 @@ function draw() {
   if (c) cfg = { ...cfg, ...c };
   const m = await getJSON('model.json');
   if (m && m.summit) { observer = new Astronomy.Observer(m.summit.lat_deg, m.summit.lon_deg, m.summit.ground_m_asl); LON = m.summit.lon_deg; }
-  $('title').textContent = `${NAMES[TEL] || TEL}: ${REPLAY ? `schedule replay, night of ${RDATE}` : 'dynamic schedule (test)'}`;
+  $('title').textContent = `${NAMES[TEL] || TEL}${STREAM === 'sim' ? ' (simulated)' : ''}: ${REPLAY ? `schedule replay, night of ${RDATE}` : 'dynamic schedule (test)'}`;
+  // the Real / Simulated toggle: reopens the page on the other stream, remembered in this browser
+  document.body.classList.toggle('sim', STREAM === 'sim');
+  $('stream').textContent = STREAM === 'sim' ? 'Simulated' : 'Real';
+  $('stream').classList.toggle('on', STREAM === 'sim');
+  $('home').href = './' + (STREAM === 'sim' ? '?stream=sim' : '');
+  $('stream').onclick = () => {
+    const v = STREAM === 'sim' ? 'real' : 'sim', q = new URLSearchParams(location.search);
+    try { localStorage.setItem('mjo_stream', v); } catch (e) { /* not remembered */ }
+    if (v === 'sim') q.set('stream', 'sim'); else q.delete('stream');
+    location.search = q.toString();
+  };
   document.title = `Schedule ${NAMES[TEL] || TEL}${REPLAY ? ' ' + RDATE : ''}`;
-  if (REPLAY) $('title').insertAdjacentHTML('afterend', ` <a class="btn" href="schedule.html?tel=${encodeURIComponent(TEL)}">Live</a>`);
+  if (REPLAY) $('title').insertAdjacentHTML('afterend', ` <a class="btn" href="schedule.html?tel=${encodeURIComponent(TEL)}${STREAM === 'sim' ? '&stream=sim' : ''}">Live</a>`);
   await poll();
   if (!REPLAY) keepPolling(poll, 1000 * (cfg.poll_seconds || 5));
   else $('timeline').addEventListener('click', e => {   // replay: a click on the timeline picks the time
