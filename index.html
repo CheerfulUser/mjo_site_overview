@@ -2224,14 +2224,74 @@ async function loadCoachRoute() {
   coachRoute = { pts, cum, len: cum[cum.length - 1] };
 }
 async function pollTours() { const t = await getJSON('tours_state.json').catch(() => null); if (t && t.departures) tourDeps = t.departures; }
-function coachMesh() {   // a coach about 12 m long, its front along +x, with two headlamps and their beams
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(12, 3.2, 2.6), new THREE.MeshLambertMaterial({ color: 0xe8e4da }));
-  body.position.y = 1.9; g.add(body);
+// the tour minibus: a Toyota Coaster-type body (long wheelbase, 2007-2017: 6.99 m long, 2.03 m wide, 2.60 m high, CarsGuide
+// listings), its front along +x, painted in our own purple night-sky livery (a canvas texture, no photo or logo), with
+// two white dipped headlamps 1.0 m up and their beams
+const BUS = { len: 6.99, wid: 2.03, hgt: 2.60, clear: 0.30, lamp_h: 1.0, wheelbase: 3.935 };
+let busSkin = null;
+function busTextures() {
+  if (busSkin) return busSkin;
+  const px = 64;   // texture pixels per metre
+  const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = Math.round(w * px); c.height = Math.round(h * px);
+    draw(c.getContext('2d'), c.width, c.height); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; };
+  const stars = (g, w, h, n, seed) => { let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+    for (let k = 0; k < n; k++) { g.fillStyle = `rgba(255,255,255,${0.35 + 0.65 * rnd()})`; const s = 0.6 + 1.8 * rnd(); g.fillRect(rnd() * w, rnd() * h, s, s); } };
+  const bodyH = BUS.hgt - BUS.clear;
+  const side = canvas(BUS.len, bodyH, (g, w, h) => {   // front at the right
+    const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#3a1f6e'); grd.addColorStop(0.55, '#6a3fb8'); grd.addColorStop(1, '#2a1a63');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#2b1554'; g.fillRect(0, 0, w, h * 0.09); stars(g, w, h * 0.09, 160, 7);   // starry roof edge
+    // mountains along the lower body, snow on the tops
+    const base = h * 0.82; g.beginPath(); g.moveTo(0, base);
+    const peaks = [[0, 0.70], [0.08, 0.58], [0.15, 0.66], [0.24, 0.52], [0.33, 0.63], [0.42, 0.55], [0.5, 0.67], [0.6, 0.53], [0.7, 0.64], [0.8, 0.57], [0.9, 0.66], [1, 0.6]];
+    for (const [x, y] of peaks) g.lineTo(x * w, y * h);
+    g.lineTo(w, base); g.closePath(); g.fillStyle = '#4b2f93'; g.fill();
+    g.fillStyle = 'rgba(235,230,255,0.85)';
+    for (let k = 1; k < peaks.length - 1; k++) { const [x, y] = peaks[k]; if (y > 0.6) continue;
+      g.beginPath(); g.moveTo(x * w, y * h); g.lineTo((x - 0.025) * w, (y + 0.05) * h); g.lineTo((x + 0.025) * w, (y + 0.05) * h); g.closePath(); g.fill(); }
+    // a scale band under the mountains, as on an alt-az ring
+    g.fillStyle = '#1d1240'; g.fillRect(0, base, w, h * 0.06); g.fillStyle = 'rgba(255,255,255,0.8)';
+    for (let x = 0; x < w; x += px * 0.12) g.fillRect(x, base, 1.5, h * (Math.round(x / (px * 0.12)) % 5 ? 0.025 : 0.05));
+    // windows: dark glass in silver frames, a door at the front
+    const wy = h * 0.14, wh = h * 0.36; g.fillStyle = '#c9ccd4'; g.fillRect(w * 0.03, wy - 4, w * 0.94, wh + 8);
+    for (let k = 0; k < 6; k++) { const x0 = w * (0.04 + k * 0.135); g.fillStyle = '#141b26'; g.fillRect(x0, wy, w * 0.125, wh);
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x0, wy, w * 0.125, wh * 0.3); }
+    g.fillStyle = '#141b26'; g.fillRect(w * 0.86, wy, w * 0.1, h * 0.62); g.strokeStyle = '#c9ccd4'; g.lineWidth = 3; g.strokeRect(w * 0.86, wy, w * 0.1, h * 0.62);
+    // a white sky grid over the rear: altitude arcs and azimuth spokes
+    g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 2; const cx = w * 0.12, cy = h * 0.95;
+    for (const r of [0.45, 0.62, 0.8]) { g.beginPath(); g.arc(cx, cy, r * h, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); }
+    for (let k = 0; k <= 8; k++) { const a = Math.PI * (1.05 + 0.9 * k / 8); g.beginPath(); g.moveTo(cx + 0.45 * h * Math.cos(a), cy + 0.45 * h * Math.sin(a)); g.lineTo(cx + 0.8 * h * Math.cos(a), cy + 0.8 * h * Math.sin(a)); g.stroke(); }
+    // a constellation by the door
+    g.fillStyle = '#fff'; g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1.5;
+    const con = [[0.62, 0.58], [0.66, 0.53], [0.71, 0.56], [0.75, 0.5], [0.79, 0.55]]; g.beginPath();
+    con.forEach(([x, y], k) => k ? g.lineTo(x * w, y * h) : g.moveTo(x * w, y * h)); g.stroke();
+    for (const [x, y] of con) { g.beginPath(); g.arc(x * w, y * h, 3.5, 0, 2 * Math.PI); g.fill(); }
+  });
+  const sideB = side.clone(); sideB.wrapS = THREE.RepeatWrapping; sideB.repeat.x = -1; sideB.needsUpdate = true;   // the other side, front still forward
+  const roof = canvas(BUS.len, BUS.wid, (g, w, h) => { g.fillStyle = '#2b1554'; g.fillRect(0, 0, w, h); stars(g, w, h, 600, 3); });
+  const front = canvas(BUS.wid, bodyH, (g, w, h) => {
+    g.fillStyle = '#5a35a3'; g.fillRect(0, 0, w, h); g.fillStyle = '#141b26'; g.fillRect(w * 0.06, h * 0.08, w * 0.88, h * 0.42);
+    g.fillStyle = '#c9ccd4'; g.fillRect(w * 0.1, h * 0.72, w * 0.8, h * 0.06); });
+  const back = canvas(BUS.wid, bodyH, (g, w, h) => {
+    g.fillStyle = '#4b2f93'; g.fillRect(0, 0, w, h); g.fillStyle = '#141b26'; g.fillRect(w * 0.12, h * 0.12, w * 0.76, h * 0.32);
+    g.fillStyle = '#b3202a'; for (const x of [0.04, 0.88]) g.fillRect(x * w, h * 0.6, w * 0.08, h * 0.14); });
+  busSkin = { side, sideB, roof, front, back };
+  return busSkin;
+}
+function coachMesh() {
+  const g = new THREE.Group(), T = busTextures(), M = t => new THREE.MeshLambertMaterial({ map: t });
+  const bodyH = BUS.hgt - BUS.clear;
+  // BoxGeometry faces: +x front, -x back, +y roof, -y floor, +z right side, -z left side
+  const body = new THREE.Mesh(new THREE.BoxGeometry(BUS.len, bodyH, BUS.wid),
+    [M(T.front), M(T.back), M(T.roof), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }), M(T.side), M(T.sideB)]);
+  body.position.y = BUS.clear + bodyH / 2; g.add(body);
+  const wheel = new THREE.CylinderGeometry(0.38, 0.38, 0.25, 16); wheel.rotateX(Math.PI / 2);
+  for (const x of [BUS.wheelbase / 2, -BUS.wheelbase / 2]) for (const z of [-(BUS.wid / 2 - 0.12), BUS.wid / 2 - 0.12]) {
+    const wm = new THREE.Mesh(wheel, new THREE.MeshLambertMaterial({ color: 0x111111 })); wm.position.set(x + 0.4, 0.38, z); g.add(wm); }
   const lamps = [];
-  for (const z of [-0.95, 0.95]) {
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
-    lamp.position.set(6.05, 1.0, z);
+  for (const z of [-(BUS.wid / 2 - 0.3), BUS.wid / 2 - 0.3]) {
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
+    lamp.position.set(BUS.len / 2 + 0.03, BUS.lamp_h, z);
     const cone = new THREE.ConeGeometry(9, 45, 20, 1, true);
     cone.rotateZ(Math.PI / 2); cone.translate(22.5, 0, 0);   // apex at the lamp, opening forward
     const beam = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
