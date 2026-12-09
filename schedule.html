@@ -143,7 +143,7 @@
   <img id="skyA" class="front" alt="All-sky camera, north up, east left"><img id="skyB" alt="">
   <canvas id="cloudc" width="1024" height="1024"></canvas>
   <svg id="ov" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="horizon"><circle cx="500" cy="500" r="500"/></clipPath></defs>
-    <g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gPick"></g><g id="gTel"></g><g id="gWind"></g><g id="gFind"></g><g id="gCard"></g></svg>
+    <g id="gWind"></g><g id="gLim"></g><g id="gMoon"></g><g id="gLsst"></g><g id="gRest"></g><g id="gJump"></g><g id="gMarks"></g><g id="gPick"></g><g id="gTel"></g><g id="gFind"></g><g id="gCard"></g></svg>
 </div><div id="skyinfo"></div>
   <div id="findbox"><button id="sampleCloud" class="btn" type="button" aria-pressed="false" title="On: click the sky to read the cloud there. Off: click a target to open its details">Sample cloud</button>
     <form id="findform" autocomplete="off"><input id="findq" type="search" placeholder="Find target" aria-label="Find on the sky">
@@ -430,12 +430,12 @@ function drawSky() {
     const lim0 = lim.rule.wind_speed_kmh || 40, f = Math.min(Math.max(wx.wind_speed_kmh / lim0, 0), 1.5);
     const len = 8 + 22 * f, w = Math.round(4 + 6 * f), hl = Math.round(16 + 16 * f);
     const [x0, y0] = xy(1, wx.wind_dir_deg).map(Math.round), [x1, y1] = xy(1 + len, wx.wind_dir_deg).map(Math.round);
-    const a = Math.atan2(y1 - y0, x1 - x0);
-    const hx = x1 - hl * Math.cos(a - 0.45), hy = y1 - hl * Math.sin(a - 0.45), kx = x1 - hl * Math.cos(a + 0.45), ky = y1 - hl * Math.sin(a + 0.45);
-    for (const [c, sw] of [['#000', w + 7], [col, w]]) {
-      out.push(`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`);
-      out.push(`<polyline points="${Math.round(hx)},${Math.round(hy)} ${x1},${y1} ${Math.round(kx)},${Math.round(ky)}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`);
-    }
+    // one filled outline: a straight shaft and a sharp triangular head, black-edged so it reads on the image
+    const a = Math.atan2(y1 - y0, x1 - x0), ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+    const hw = w * 1.4 + 6, bx = x1 - hl * ux, by = y1 - hl * uy, pt = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`;
+    const shape = [pt(x0 + nx * w / 2, y0 + ny * w / 2), pt(bx + nx * w / 2, by + ny * w / 2), pt(bx + nx * hw, by + ny * hw), pt(x1, y1),
+      pt(bx - nx * hw, by - ny * hw), pt(bx - nx * w / 2, by - ny * w / 2), pt(x0 - nx * w / 2, y0 - ny * w / 2)].join(' ');
+    out.push(`<polygon points="${shape}" fill="${col}" stroke="#000" stroke-width="3.5" stroke-linejoin="miter" stroke-miterlimit="8"/>`);
     const gust = wx.wind_gust_kmh != null ? `, gust ${wx.wind_gust_kmh.toFixed(0)}` : '';
     txt('windv', `${wx.wind_speed_kmh.toFixed(0)} km/h${gust}`);
     txt('windd', `from ${CARD[Math.round(wx.wind_dir_deg / 22.5) % 16]} (${wx.wind_dir_deg.toFixed(0)}°)` +
