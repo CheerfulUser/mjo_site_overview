@@ -56,6 +56,13 @@
  "monitor_hide_after_s": 3600,
  "alert_flash_s": 120,
  "alert_flash_note": "Schedule page: an alert or target of opportunity that jumped the queue flashes (red star on the sky, star by its name) for this long after the jump, then shows as a normal target.",
+ "tour_coaches": {
+  "ride_min": 15,
+  "tour_min": 105,
+  "stretch_min": 1.5,
+  "lights_parked": false,
+  "note": "Dark Sky Project Summit Experience coaches on the 3D view, from tours_state.json (mjo_feeds dark_sky_tours.py, their booking calendar) and coach_route.json (site_map build_coach_route.py). ride_min and tour_min: their published 15-minute bus journey and 1 h 45 min tour, so a coach reaches the car park ride_min after departure and leaves it tour_min - ride_min after. stretch_min: time on the drawn stretch from the bend to the car park, an estimate (not published). lights_parked: whether the headlights stay on while parked, not known."
+ },
  "status_telescopes": [
   "moa",
   "bc"

@@ -1981,6 +1981,7 @@ async function pollLive() {
   const [tel0, wx, al, rn] = await Promise.all(['telescope_state.json', 'weather_state.json', 'alerts_state.json', 'rain_state.json']
     .map(n => getJSON(n).catch(() => null)));
   await Promise.all((cfg.dynamic_schedule || []).map(async id => { const s = await getSchedule(id); if (s) schedules[id] = s; }));
+  pollTours();
   const status = {};
   // each telescope's last good status is kept through a failed or mid-write read (withStatus drops it once too old)
   await Promise.all((cfg.status_telescopes || []).map(async id => { const s = await getStatus(id); status[id] = s || lastStatus[id + STREAM] || null; if (s) lastStatus[id + STREAM] = s; }));
@@ -2200,6 +2201,73 @@ function placeLabels() {
   const az = Math.atan2(camera.position.x - controls.target.x, -(camera.position.z - controls.target.z));
   $('needle').style.transform = `rotate(${-THREE.MathUtils.radToDeg(az) + 180}deg) translateY(-14px)`;
 }
+// ---------- tour coaches: the Dark Sky Project's Summit Experience coaches on the road from the bend to the car park ----------
+// tours_state.json (their booking calendar, mjo_feeds dark_sky_tours.py) gives each departure; coach_route.json (site_map
+// build_coach_route.py) the route with its ground heights; config tour_coaches the timing: the coach reaches the car park
+// ride_min after departure, driving the drawn stretch over its last stretch_min, and leaves tour_min - ride_min after
+// departure, back down the same way. Headlights on while driving; while parked as lights_parked says.
+let coachRoute = null, tourDeps = [], coachMeshes = [];
+async function loadCoachRoute() {
+  const r = await getJSON('coach_route.json').catch(() => null);
+  if (!r || !r.route || r.route.length < 2) return;
+  const pts = r.route.map(([e, n, h]) => new THREE.Vector3(e, h, -n)), cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  coachRoute = { pts, cum, len: cum[cum.length - 1] };
+}
+async function pollTours() { const t = await getJSON('tours_state.json').catch(() => null); if (t && t.departures) tourDeps = t.departures; }
+function coachMesh() {   // a coach about 12 m long, its front along +x, with two headlamps and their beams
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(12, 3.2, 2.6), new THREE.MeshLambertMaterial({ color: 0xe8e4da }));
+  body.position.y = 1.9; g.add(body);
+  const lamps = [];
+  for (const z of [-0.95, 0.95]) {
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
+    lamp.position.set(6.05, 1.0, z);
+    const cone = new THREE.ConeGeometry(9, 45, 20, 1, true);
+    cone.rotateZ(Math.PI / 2); cone.translate(22.5, 0, 0);   // apex at the lamp, opening forward
+    const beam = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    beam.position.copy(lamp.position);
+    g.add(lamp, beam); lamps.push(lamp, beam);
+  }
+  g.userData.lamps = lamps;
+  g.rotation.order = 'YZX';
+  g.visible = false;
+  scene.add(g);
+  return g;
+}
+function coachAt(u) {   // position, heading (deg from north) and pitch (rad) at u metres along the route
+  const { pts, cum, len } = coachRoute, d = Math.min(Math.max(u, 0), len);
+  let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+  const a = pts[i - 1], b = pts[i], f = (d - cum[i - 1]) / Math.max(cum[i] - cum[i - 1], 1e-6);
+  const p = a.clone().lerp(b, f), run = Math.hypot(b.x - a.x, b.z - a.z);
+  return { p, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) * 180 / Math.PI, pitch: Math.atan2(b.y - a.y, run) };
+}
+function updateCoaches() {
+  if (!coachRoute) return;
+  const c = cfg.tour_coaches || {}, t = now().getTime(), M = 60e3;
+  const ride = (c.ride_min ?? 15) * M, tour = (c.tour_min ?? 105) * M, leg = (c.stretch_min ?? 1.5) * M, parkedLights = !!c.lights_parked;
+  const states = [];
+  for (const d of tourDeps) {
+    const t0 = Date.parse(d.utc), arrive = t0 + ride, leave = t0 + tour - ride;
+    if (t < arrive - leg || t > leave + leg) continue;
+    let u, back = false, lit = true;
+    if (t < arrive) u = coachRoute.len * (1 - (arrive - t) / leg);
+    else if (t <= leave) { u = coachRoute.len; lit = parkedLights; }
+    else { u = coachRoute.len * (1 - (t - leave) / leg); back = true; }
+    states.push({ u, back, lit });
+  }
+  while (coachMeshes.length < states.length) coachMeshes.push(coachMesh());
+  coachMeshes.forEach((g, k) => {
+    const st = states[k];
+    g.visible = !!st;
+    if (!st) return;
+    const { p, heading, pitch } = coachAt(st.u), h = st.back ? heading + 180 : heading, pt = st.back ? -pitch : pitch;
+    g.position.copy(p);
+    g.rotation.set(0, (90 - h) * Math.PI / 180, pt);
+    g.userData.lamps.forEach(m => { m.visible = st.lit; });
+  });
+}
+
 // ---------- easter egg: two telescope beams that cross clash, with a synthesised sabre clash and sparks ----------
 const clashing = new Set(), sparks = [];
 let audioCtx = null;
@@ -2292,6 +2360,7 @@ function animate(t) {
   controls.update();
   updatePrecip(t || performance.now());
   updateSparks(performance.now());
+  updateCoaches();
   renderer.render(scene, camera);
   placeLabels();
 }
@@ -2382,6 +2451,7 @@ const loader = (() => {
   const buf = await (await fetch('terrain_heights.bin')).arrayBuffer();
   terrain = buildTerrain(new Float32Array(buf), model.grid);
   scene.add(terrain);
+  loadCoachRoute(); pollTours();   // the tour coaches' route and departures
   scene.fog = new THREE.Fog(0x9cc3e6, FOG_NEAR, FOG_FAR);
   loader.step(1);
   await addLandscape();
