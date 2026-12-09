@@ -1,0 +1,2 @@
+
+- 2026-12-10: the schedule file is the stopping signal. Advice over 60 s old counts as close: otehiwai_po writes valid_until_utc (utc + dispatch advice_max_age_s 60) and the README tells telescopes to stop and close past it; sync_observatory.sh copies schedules every 5 s (was once a minute, which would have made the advice up to ~90 s old); both site schedule views show CLOSE ("scheduler advice over 1 min old") past config advice_stale_after_s 60. Check: site_checks/2026-12-10_advice_stale.
