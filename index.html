@@ -802,14 +802,22 @@ async function getRecentWeather() {
 }
 function condText(p) {
   const cc = condClass(p), rs = cc === 'weather' ? closureReasons(p) : [];
+  if (cc === 'fault' && p.fault_reason) return 'Fault: ' + p.fault_reason;
   return COND_TEXT[cc] + (rs.length ? ': ' + rs.join(', ') : '');
 }
 function siteClosure(p, id) {
   // A telescope that reports its state (its feed or its status file, real or simulated) is shown as it reports it: its
   // own state takes priority over what the site would presume. Only a telescope without a report is presumed closed when
   // the weather is beyond its limits (rain or snow, wind, humidity) or the all-sky camera shows cloud, the reasons in
-  // priority order (cloud last); the weather panel shows the limits either way.
-  if (p) return p;
+  // priority order (cloud last); the weather panel shows the limits either way. A reporting telescope that is operating
+  // (shutter open, or without a shutter report not closed or parked) while the weather is beyond its limits (rain or
+  // snow, wind, humidity, including their stand-downs; cloud is not a safety limit) enters the fault state to warn.
+  if (p) {
+    const beyond = weatherReasons(id);
+    const operating = p.shutter ? p.shutter === 'open' : !/closed|park|stow/i.test(p.status || '');
+    if (!beyond.length || !operating || condClass(p) === 'fault') return p;
+    return { ...p, condition: 'fault', fault_reason: `operating beyond its weather limits (${byPriority(beyond).join(', ')})` };
+  }
   const site = [...weatherReasons(id), ...(clouded ? ['cloud'] : [])];
   if (!site.length) return p;
   return { condition: 'weather', status: 'closed', closure_reason: byPriority(site), shutter: 'closed' };
@@ -876,7 +884,7 @@ function applyTelescopes(st) {
     const flags = [];
     if (d.obstructed) flags.push('obstructed');
     if (!closed && d.moonSep != null && d.moonSep < cfg.moon_warn_deg) flags.push('near Moon');
-    c[3].innerHTML = esc((p.status || '') + (rs.length ? ` (${rs.join(', ')})` : '')) +
+    c[3].innerHTML = esc((p.status || '') + (rs.length ? ` (${rs.join(', ')})` : '') + (p.fault_reason ? ` · fault: ${p.fault_reason}` : '')) +
       (flags.length ? ` <span class="warn">· ${flags.join(', ')}</span>` : '');
     o.row.className = cc ? 'cond-' + cc : '';
     o.el.className = 'label scope' + (cc ? ' ' + cc : '');
