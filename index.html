@@ -2284,6 +2284,7 @@ function closestOnBeams(a1, d1, a2, d2) {   // the closest points of two beam ax
   return [a1.clone().addScaledVector(d1, s1), a2.clone().addScaledVector(d2, s2), s1, s2];
 }
 function checkBeamClash() {
+  if (mode !== 'live') { clashing.clear(); return; }   // the live view only, never in replay
   const on = Object.values(scopeObjs).filter(o => o.beam.visible);
   const now = new Set();
   for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
