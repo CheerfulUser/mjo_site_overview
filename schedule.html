@@ -886,9 +886,10 @@ function drawFinished() {
   const maxCloud = e => { const v = (e.samples || []).map(x => x.cloud_ext_mag).filter(x => x != null); return v.length ? Math.max(...v).toFixed(2) : '–'; };
   const row = (e, cells, n) => `<tr data-k="${esc(blockKey(e))}">${cells.map(c => `<td>${c}</td>`).join('')}</tr>` +
     (blockKey(e) === selDone ? `<tr class="detail"><td colspan="${n}">${finishedDetail(e)}</td></tr>` : '');
-  // completed: booked done, or stopped with every planned exposure good (the number planned is known for blocks recorded since 2026-12-09)
+  // completed: any good exposure is a success, whether or not the block finished (Good shows how many of those planned);
+  // failed: blocks with no good exposure
   const planned = e => e.exposures ? e.exposures.length : null;
-  const complete = e => e.status === 'done' || (planned(e) != null && planned(e) > 0 && e.n_good >= planned(e));
+  const complete = e => (e.n_good || 0) > 0 || (e.status === 'done' && e.n_good == null);
   const good = e => `${e.n_good}/${planned(e) ?? e.n_exp}`;
   const done = all.filter(complete), failed = all.filter(e => !complete(e));
   put('donebody', done.length ? done.map(e => row(e, [t(e), esc(e.name), esc(pid(e)), good(e), maxCloud(e),

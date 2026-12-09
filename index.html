@@ -1857,9 +1857,10 @@ function drawPanelSchedule(sch) {
     items.push({ t: null, name: x.name, prog: calPid, exp: `dark ${x.exptime}s×${x.count}` });
   $('drest').innerHTML = items.length ? items.map(x => `<tr><td>${x.t ? hmLocal(x.t) : 'after'}</td><td>${esc(x.name)}</td><td>${esc(x.prog)}</td><td>${esc(x.exp)}</td></tr>`).join('')
     : '<tr><td colspan="4">Nothing more planned tonight</td></tr>';
-  // completed: booked done, or every planned exposure good; failed: the rest (as the full schedule), most recent first
+  // completed: any good exposure is a success, whether or not the block finished; failed: no good exposure (as the full
+  // schedule), most recent first
   const all = [...(sch.tonight || [])].reverse(), planned = e => e.exposures ? e.exposures.length : null;
-  const complete = e => e.status === 'done' || (planned(e) != null && planned(e) > 0 && e.n_good >= planned(e));
+  const complete = e => (e.n_good || 0) > 0 || (e.status === 'done' && e.n_good == null);
   const t = e => `${hmLocal(mjdMs(e.start_mjd))}–${hmLocal(mjdMs(e.end_mjd))}`, good = e => `${e.n_good}/${planned(e) ?? e.n_exp}`;
   const shortWhy = r => !r ? '–' : /^cloud/.test(r) ? 'cloud' : /wind|gust/.test(r) ? 'wind' : /rain/.test(r) ? 'rain' : /humid/.test(r) ? 'humidity' :
     /target of opportunity/.test(r) ? 'interrupted' : /weather state/.test(r) ? 'no weather data' : r.length > 30 ? r.slice(0, 28) + '…' : r;
