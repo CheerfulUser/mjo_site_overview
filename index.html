@@ -88,7 +88,8 @@
   #askymodal[hidden] { display: none; }
   #askywin { position: absolute; box-sizing: border-box; top: max(12px, env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
   #askywin h2 { font-size: 15px; margin: 0; display: flex; justify-content: space-between; align-items: center; }
-  #askydisc { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #05070a; }
+  #askydisc { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #05070a;
+    box-shadow: 0 0 0 4px var(--takapo); }   /* a permanent Takapo ring: the camera in the site's theme */
   #askydisc img, #askyc, #askydisc svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
   #askydisc img { z-index: 0; } #askydisc img.front { z-index: 1; } #askyc { z-index: 2; } #askydisc svg { z-index: 3; overflow: visible; }
   #askydisc img.fadein { animation: askyfade 0.6s ease-out; }
