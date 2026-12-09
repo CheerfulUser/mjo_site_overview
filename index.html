@@ -79,6 +79,8 @@
   #simbar { display: none; position: fixed; top: env(safe-area-inset-top, 0px); left: 50%; transform: translateX(-50%); z-index: 400; background: var(--sim);
     color: #ffffff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 14px; border-radius: 0 0 7px 7px; pointer-events: none; }
   body.sim #simbar { display: block; }
+  .simswitch { font-size: 11px; color: var(--muted); }
+  .simswitch input { transform: scale(0.85); vertical-align: -2px; margin: 0 3px 0 0; }
   /* tonight's schedule in the panel: the full schedule's timeline, current target and tables, kept minimal */
   #dsch { display: none; flex-direction: column; flex: 1 1 0; min-height: 0; }
   #dtl { font-size: 11px; color: var(--muted); }
@@ -204,9 +206,9 @@
       <label><input id="plabels" type="checkbox"> Place names</label></div>
     <div class="optrow"><label><input id="showalerts" type="checkbox"> Alert targets</label>
       <label><input id="showclouds" type="checkbox" checked> Clouds</label></div>
-    <div class="optrow"><span id="streams"><button id="s-real" class="btn on" title="The telescopes' own telemetry and the schedules it drives">Real</button> <button id="s-sim" class="btn" title="The simulated telescopes' telemetry and the schedules it drives">Simulated</button></span></div>
     <div class="optrow"><span id="modes"><button id="m-live" class="btn on">Live</button> <button id="m-replay" class="btn">Replay</button>
       <a id="bugreport" class="btn" href="https://github.com/CheerfulUser/mjo_site_overview/issues" target="_blank" rel="noopener" title="Report a problem with the monitor">Report bug</a></span></div>
+    <div class="optrow"><label class="simswitch" title="Show the simulated telescopes' telemetry and the schedules it drives instead of the real ones"><input id="s-sim" type="checkbox"> Simulated stream</label></div>
   </div>
   <div id="alerts" style="display:none"><table><thead><tr><th>Alert</th><th>Alt</th><th>Reachable by</th></tr></thead><tbody id="alertrows"></tbody></table>
     <div id="alertstatus" class="status"></div></div>
@@ -1993,10 +1995,9 @@ async function setMode(m, dateStr) {
     pollLive();
   }
 }
-// the Real / Simulated toggle: swaps the telemetry and schedules shown, remembered in this browser and kept in the address
+// the Simulated stream switch: swaps the telemetry and schedules shown, remembered in this browser and kept in the address
 function applyStream() {
-  $('s-real').classList.toggle('on', STREAM === 'real');
-  $('s-sim').classList.toggle('on', STREAM === 'sim');
+  $('s-sim').checked = STREAM === 'sim';
   document.body.classList.toggle('sim', STREAM === 'sim');
 }
 function setStream(v) {
@@ -2009,8 +2010,7 @@ function setStream(v) {
   applyStream();
   if (mode === 'live') pollLive();
 }
-$('s-real').onclick = () => setStream('real');
-$('s-sim').onclick = () => setStream('sim');
+$('s-sim').onchange = e => setStream(e.target.checked ? 'sim' : 'real');
 applyStream();
 $('m-live').onclick = () => setMode('live');
 $('m-replay').onclick = () => setMode('replay');
