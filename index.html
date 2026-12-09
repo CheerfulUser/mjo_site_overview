@@ -811,11 +811,12 @@ function siteClosure(p, id) {
   // the weather is beyond its limits (rain or snow, wind, humidity) or the all-sky camera shows cloud, the reasons in
   // priority order (cloud last); the weather panel shows the limits either way. A reporting telescope that is operating
   // (shutter open, or without a shutter report not closed or parked) while the weather is beyond its limits (rain or
-  // snow, wind, humidity, including their stand-downs; cloud is not a safety limit) enters the fault state to warn.
+  // snow, wind, humidity, including their stand-downs; cloud is not a safety limit) enters the fault state to warn; on the
+  // real stream only, the simulated stream showing its simulation as it reports itself.
   if (p) {
     const beyond = weatherReasons(id);
     const operating = p.shutter ? p.shutter === 'open' : !/closed|park|stow/i.test(p.status || '');
-    if (!beyond.length || !operating || condClass(p) === 'fault') return p;
+    if (STREAM === 'sim' || !beyond.length || !operating || condClass(p) === 'fault') return p;   // real telescopes only
     return { ...p, condition: 'fault', fault_reason: `operating beyond its weather limits (${byPriority(beyond).join(', ')})` };
   }
   const site = [...weatherReasons(id), ...(clouded ? ['cloud'] : [])];
