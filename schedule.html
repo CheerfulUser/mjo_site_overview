@@ -779,7 +779,9 @@ function drawSchedule() {
     i.kind === 'flat' ? flatRows(i.x, false) : i.kind === 'dark' ? darkRows(i.x, false) :
     `<div class="target">${i.kind === 'open' ? 'Open' : 'Close'} the dome</div><table class="kv"><tbody><tr><td>Why</td><td>${esc(i.x.why)}</td></tr>` +
     `<tr><td>From</td><td>${local(new Date(i.x.at_utc))} local</td></tr><tr><td>Then</td><td>${esc(ahead[1] ? label(ahead[1]) : '')}</td></tr></tbody></table>`;
-  if (act === 'open_dome' || act === 'close_dome') {   // the dome's sequence takes the place of the current target
+  const tpNow = telLive();
+  if (tpNow && !(cur && tpNow.block_id && tpNow.block_id === cur.id)) put('curbody', telescopeNow(tpNow, null));   // the telescope's own state
+  else if (act === 'open_dome' || act === 'close_dome') {   // the dome's sequence takes the place of the current target
     const open = act === 'open_dome', mv = (disp.dome || {}).moving || {};
     put('curbody', `<div class="target">${open ? 'Open' : 'Close'} the dome</div><table class="kv"><tbody>` +
       `<tr><td>Why</td><td>${esc(mv.why || '')}</td></tr>` +
@@ -792,7 +794,7 @@ function drawSchedule() {
     put('curbody', `<div class="target">${esc(tl.current_target)}</div><table class="kv"><tbody>` +
       `<tr><td>Reported by</td><td>the telescope: ${esc(tl.status || '')}${tl.exposing ? ' · exposing' : ''}${tl.filter ? ' · ' + esc(tl.filter) : ''}</td></tr>` +
       `<tr><td>Schedule</td><td>${esc([].concat(disp.reason || []).map(words).join(', ') || act)}</td></tr></tbody></table>`);
-  } else put('curbody', cur ? setupRows(cur, true) : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
+  } else put('curbody', cur ? setupRows(cur, true) + (tpNow ? `<div class="status" style="margin-top:4px">Telescope: <b>${esc([tpNow.status, tpNow.exposing ? 'exposing' : null, tpNow.filter].filter(Boolean).join(' · '))}</b> (${agoSpan(tpNow.utc)} ago)</div>` : '') : `<div class="status">None${act === 'close' ? ': telescope closed' : act === 'idle' ? ': ' + esc([].concat(disp.reason || ['nothing observable now']).map(words).join(', ')) : ''}</div>`);
   put('nxtbody', nextCard(ahead[0]));
   const row = i => {
     if (i.kind === 'flat') {   // click for the flat plan, as for a science target
@@ -1075,6 +1077,21 @@ document.addEventListener('change', e => {
   if (lsstOn && !lsst) getJSON('lsst/footprint.json').then(l => { if (l) { lsst = l; shown.skyinfo = null; drawImage(); drawSky(); } });
 });
 let found = null, starNames = null, deepNames = null, simbadNames = null, nebulaNames = null;
+// what the telescope reports doing now (its live status): state, pointing and its current target, or its RA and Dec
+// when it names none; the scheduler's advice beside it
+function telescopeNow(tp, block) {
+  const state = [tp.status, tp.exposing ? 'exposing' : (tp.status ? null : 'not exposing'), tp.filter, tp.shutter ? 'shutter ' + tp.shutter : null].filter(Boolean).join(' · ');
+  const name = tp.current_target || (block && block.setup && block.setup.name);
+  const rows = [['State', `<b>${esc(state || '–')}</b> <span class="status">(from the telescope, ${agoSpan(tp.utc)} ago)</span>`]];
+  if (tp.ra_deg != null) rows.push(['RA, Dec (J2000)', `${hms(tp.ra_deg, true)} ${hms(tp.dec_deg, false)}`]);
+  if (tp.alt_deg != null) rows.push(['Alt, Az', `${tp.alt_deg.toFixed(0)}°, ${tp.az_deg.toFixed(0)}°`]);
+  if (tp.block_id) rows.push(['Block', `<code>${esc(tp.block_id)}</code>`]);
+  const adv = [disp.action ? disp.action.replace(/_/g, ' ') : '', [].concat(disp.reason || []).map(words).join(', ')].filter(Boolean).join(': ');
+  if (adv) rows.push(['Scheduler advice', esc(adv)]);
+  return `<div class="target">${esc(name || (tp.ra_deg != null ? `${hms(tp.ra_deg, true).slice(0, 8)} ${hms(tp.dec_deg, false)}` : 'Telescope'))}` +
+    `</div><table class="kv"><tbody>` +
+    rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('') + '</tbody></table>';
+}
 const GREEK = { alpha: 'alp', beta: 'bet', gamma: 'gam', delta: 'del', epsilon: 'eps', zeta: 'zet', eta: 'eta', theta: 'the',
   iota: 'iot', kappa: 'kap', lambda: 'lam', mu: 'mu', nu: 'nu', xi: 'xi', omicron: 'omi', pi: 'pi', rho: 'rho', sigma: 'sig',
   tau: 'tau', upsilon: 'ups', phi: 'phi', chi: 'chi', psi: 'psi', omega: 'ome', 'α': 'alp', 'β': 'bet', 'γ': 'gam', 'δ': 'del',
