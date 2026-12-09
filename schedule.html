@@ -1270,7 +1270,7 @@ function draw() {
   if (c) cfg = { ...cfg, ...c };
   const m = await getJSON('model.json');
   if (m && m.summit) { observer = new Astronomy.Observer(m.summit.lat_deg, m.summit.lon_deg, m.summit.ground_m_asl); LON = m.summit.lon_deg; }
-  $('title').textContent = `${NAMES[TEL] || TEL}${STREAM === 'sim' ? ' (simulated)' : ''}: ${REPLAY ? `schedule replay, night of ${RDATE}` : 'dynamic schedule (test)'}`;
+  $('title').textContent = `${NAMES[TEL] || TEL}: ${REPLAY ? `schedule replay, night of ${RDATE}` : 'dynamic schedule (test)'}`;
   // the Simulated stream switch: reopens the page on the other stream, remembered in this browser
   document.body.classList.toggle('sim', STREAM === 'sim');
   $('stream').checked = STREAM === 'sim';
