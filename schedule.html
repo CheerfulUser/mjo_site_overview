@@ -726,8 +726,9 @@ function drawSchedule() {
     const mag = op => (-2.5 * Math.log10(Math.max(1 - op, 1e-3))).toFixed(2);
     return `<div class="target">${esc(x.name)}</div><table class="kv"><tbody>` +
     `<tr><td>Programme</td><td><b>${esc(calPid)}</b> · ${dusk ? "dusk sky flats in the night's planned filters" : "dawn sky flats in tonight's filters, then the darks"}</td></tr>` +
-    (now && fl.pointing ? `<tr><td>Point at</td><td><b>alt ${fl.pointing.alt_deg.toFixed(0)}°, az ${fl.pointing.az_deg.toFixed(0)}°</b> · RA, Dec ${hms(fl.pointing.ra_deg, true)} ${hms(fl.pointing.dec_deg, false)} <span class="status">(${esc(fl.pointing.zenith_offset_deg ?? fl.zenith_offset_deg)}° from the zenith, away from the Sun; drifts with the Sun)</span></td></tr>` :
-      `<tr><td>Point at</td><td>${esc(fl.zenith_offset_deg)}° from the zenith on the solar vertical, away from the Sun <span class="status">(moved within 0–40° only to get out of cloud on tonight's cloud map)</span></td></tr>`) +
+    (() => { const p = now && fl.pointing ? fl.pointing : q && q.pointing;   // now while running, else at the set's planned start
+      return p ? `<tr><td>Point at</td><td><b>RA, Dec ${hms(p.ra_deg, true)} ${hms(p.dec_deg, false)}</b> (J2000) <span class="status">(alt ${p.alt_deg.toFixed(0)}°, az ${p.az_deg.toFixed(0)}° ${now ? 'now' : 'at ' + local(new Date(p.at_utc)) + ' local'}: ` +
+        `${esc(p.zenith_offset_deg)}° from the zenith away from the Sun${p.zenith_offset_deg !== fl.zenith_offset_deg ? ', moved off ' + esc(fl.zenith_offset_deg) + '° to get out of cloud' : ''})</span></td></tr>` : ''; })() +
     (off.length ? `<tr><td>Cloud</td><td>${off.map(c => `${c.zenith_offset_deg}°: ${mag(c.opacity)} mag`).join(' · ')} <span class="status">(map ${fl.cloud_map_utc ? local(new Date(fl.cloud_map_utc)) + ' local' : ''})</span></td></tr>` : '') +
     `<tr><td>Exposures</td><td>${q ? `<span class="exp">${esc(x.filter)} ${groupT(q.exptimes_s)}</span>` : `<span class="exp">${esc(x.filter)} × ${esc(x.count)}</span>`}` +
       `${now && fl.exptime_s ? ` · next <b>${esc(fl.exptime_s)} s</b>` : ''} to ${Math.round(fl.target_adu / 1000)}k ADU above bias <span class="status">(rounded down to the standard times; from the measured sky once flats report their level)</span>` +
@@ -773,8 +774,10 @@ function drawSchedule() {
   const row = i => {
     if (i.kind === 'flat') {   // click for the flat plan, as for a science target
       const q = flatSeq(i.x), when = q || fl.status === 'waiting' ? local(new Date(i.t)) : 'after';
-      return `<tr data-id="${esc(i.x.id)}" title="Show the flat plan"><td>${when}</td><td>${esc(label(i))}</td><td>${esc(calPid)}</td><td></td><td></td>` +
-        `<td>${q ? `${esc(i.x.filter)} ${groupT(q.exptimes_s)}` : `${esc(i.x.filter)} flat ×${esc(i.x.count)}`}</td><td>${fl.pointing ? fl.pointing.alt_deg.toFixed(0) : 90 - (fl.zenith_offset_deg || 0)}°</td></tr>` +
+      const p = q && q.pointing;
+      return `<tr data-id="${esc(i.x.id)}" title="Show the flat plan"><td>${when}</td><td>${esc(label(i))}</td><td>${esc(calPid)}</td>` +
+        `${p ? `<td>${hms(p.ra_deg, true).slice(0, 8)}</td><td>${hms(p.dec_deg, false)}</td>` : '<td></td><td></td>'}` +
+        `<td>${q ? `${esc(i.x.filter)} ${groupT(q.exptimes_s)}` : `${esc(i.x.filter)} flat ×${esc(i.x.count)}`}</td><td>${p ? p.alt_deg.toFixed(0) + '°' : ''}</td></tr>` +
         (i.x.id === selId ? `<tr class="detail"><td colspan="7">${flatRows(i.x, false)}${flatPlot(fl, i.x, flatSeq(i.x))}</td></tr>` : '');
     }
     if (i.kind !== 'sci') {
