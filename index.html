@@ -962,7 +962,7 @@ function showDetail(id) {
   $('dsch').style.display = sch ? 'flex' : 'none';
   $('dqtitle').textContent = sch ? 'Tonight' : 'Observing queue';
   $('dold').style.display = sch ? 'none' : 'contents';
-  if (sch) drawPanelSchedule(sch);
+  if (sch) drawPanelSchedule(sch, lastTel && lastTel.telescopes && lastTel.telescopes[id], id);
   const q = (p.queue && p.queue.length) ? p.queue : [];
   const ds = (cfg.dynamic_schedule || []).includes(id);
   $('dsched').style.display = ds ? '' : 'none';
@@ -1791,7 +1791,8 @@ function sunsetSunrise(n0, n1) {   // the sunset before the observing night and 
   const rise = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, +1, new Date(n1), 1);
   return (sunBounds[k] = [set && set.date < n0 ? +set.date : n0, rise ? +rise.date : n1]);
 }
-function panelTimeline(sch) {
+const panelExpSince = {};   // per telescope: when its live status was first seen exposing (the status gives no start time)
+function panelTimeline(sch, tp, id) {
   const sky = sch.sky;
   if (!sky || !sky.night_start_utc) return '';
   const n0 = +new Date(sky.night_start_utc), n1 = +new Date(sky.night_end_utc);
@@ -1816,6 +1817,10 @@ function panelTimeline(sch) {
     const a = +new Date(c.start_utc), e = c.ongoing ? tn : +new Date(c.end_utc);
     out.push(`<rect x="${P(a)}" y="0" width="${W(a, Math.max(e, a + 30e3))}" height="100%" fill="${TL.weather}">${tip(`Weather: ${(c.reasons || []).join(', ') || 'closed'} ${hmLocal(a)}–${c.ongoing ? 'now' : hmLocal(e)}`)}</rect>`);
   }
+  if (tp && tp.exposing) {   // an exposure under way that the telescope reports, from when the page first saw it start
+    panelExpSince[id] = panelExpSince[id] ?? (Date.parse(tp.utc) || tn);
+    runs.push({ a: Math.max(panelExpSince[id], t0), e: tn, names: [tp.current_target || 'exposure under way'] });
+  } else delete panelExpSince[id];
   for (const r of runs) out.push(`<rect x="${P(r.a)}" y="0" width="${W(r.a, r.e)}" height="100%" fill="${TL.science}">${tip(`Science ${hmLocal(r.a)}–${hmLocal(r.e)}: ${r.names.length > 3 ? r.names.length + ' targets' : r.names.join(', ')}`)}</rect>`);   // over the weather
   out.push('</g>');
   if (tn > t0 && tn < t1) out.push(`<line x1="${P(tn)}" x2="${P(tn)}" y1="-4" y2="13" stroke="#000000" stroke-width="4.5" stroke-linecap="round"/>` +
@@ -1824,13 +1829,13 @@ function panelTimeline(sch) {
   return `<svg aria-hidden="true">${out.join('')}</svg><div class="ends"><span>Sunset ${hmLocal(t0)}</span>` +
     `<span class="key">${key('science', 'Science')}${key('idle', 'Idle')}${key('weather', 'Weather')}</span><span>Sunrise ${hmLocal(t1)}</span></div>`;
 }
-function drawPanelSchedule(sch) {
+function drawPanelSchedule(sch, tp, id) {
   const calPid = ((sch.programmes || {}).calibration || {}).programme_id || 'calibration';
   const pid = e => e.programme_id || ((sch.programmes || {})[e.programme] || {}).programme_id || e.programme || '';
   const exps = ex => (ex || []).map(e => `${e.filter} ${e.exptime}s×${e.count}`).join(', ');
   const groupT = ts => { const g = []; for (const t of ts) { const l = g[g.length - 1]; if (l && l.t === t) l.n++; else g.push({ t, n: 1 }); }
     return g.map(v => `${v.t}s${v.n > 1 ? '×' + v.n : ''}`).join(', '); };
-  $('dtl').innerHTML = panelTimeline(sch);
+  $('dtl').innerHTML = panelTimeline(sch, tp, id);
   // the current target: the block under way, the flats or darks running, a dome move, or why there is none
   const fl = sch.flats || {}, cal = sch.calibration || {}, act = sch.action;
   const mark = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>';

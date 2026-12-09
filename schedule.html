@@ -1011,6 +1011,12 @@ async function getTelStatus() {
   for (const back of [0, 1]) { const s = await getJSON(`status/${TEL}/${STREAM}/${nightDate(new Date(), back)}_${TEL}_status.json`); if (s) return s; }
   return null;
 }
+let expSince = null;   // when the live status was first seen exposing (it gives no start time)
+function exposingSince(tp) {
+  if (!tp || !tp.exposing) { expSince = null; return null; }
+  if (expSince == null) expSince = Date.parse(tp.utc) || Date.now();
+  return expSince;
+}
 function telLive() {
   const f = STREAM !== 'sim' && telFeed && telFeed.telescopes && telFeed.telescopes[TEL];   // the simulated stream: its own status only
   const p = f ? { ...f, utc: f.utc || f.updated_utc || telFeed.updated_utc } : telStatus;
@@ -1299,6 +1305,9 @@ function drawTimeline() {
     const a = +new Date(c.start_utc), e = c.ongoing ? tn : +new Date(c.end_utc);
     out.push(`<rect x="${P(a)}" y="0" width="${W(a, Math.max(e, a + 30e3))}" height="100%" fill="${TL.weather}" data-tip="Weather: ${esc((c.reasons || []).join(', ') || 'closed')} ${hm(a)}–${c.ongoing ? 'now' : hm(e)}"/>`);
   }
+  // an exposure under way that the telescope reports (live status exposing), from when this page first saw it start
+  const tp = telLive();
+  if (tp && tp.exposing) runs.push({ a: Math.max(exposingSince(tp), t0), e: tn, names: [tp.current_target || 'exposure under way'] });
   for (const r of runs)   // after the weather: what the telescope observed shows even while the scheduler held back
     out.push(`<rect x="${P(r.a)}" y="0" width="${W(r.a, r.e)}" height="100%" fill="${TL.science}" data-tip="Science ${hm(r.a)}–${hm(r.e)}: ${esc(r.names.length > 3 ? r.names.length + ' targets' : r.names.join(', '))}"/>`);
   out.push('</g>');   // the bar ends; the now line stands out of it, unclipped
