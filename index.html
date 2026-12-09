@@ -8,11 +8,11 @@
   /* Mackenzie theme: colours of the place, sampled from the site imagery (upgrade_lead/site_colour_schemes): tussock
      panels, Takapo (Lake Tekapo) turquoise and Takamana (Lake Alexandrina) blue for accents, headings and edges;
      telescope and status colours checked for colour-blind separation and contrast (check_palette.py) */
-  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #5c2a80; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; --contours: url(motifs/contours_light.png); color-scheme: light; }
+  :root { --bg: #d4cbaf; --panel: rgba(230,222,199,0.95); --panel-solid: #e6dec7; --fg: #23201a; --muted: #5c543d; --takapo: #308493; --accent: #285371; --on-accent: #ffffff; --line: rgba(92,84,61,0.30); --hover: rgba(40,83,113,0.10); --wind: #25717e; --warn: #8f520a; --bad: #7a1726; --scope-1: #046972; --scope-2: #1477df; --scope-3: #8c6c1f; --scope-4: #5c2a80; --heading: #285371; --card-edge: #308493; --btn-line: rgba(40,83,113,0.45); --bldg-label: #ffe2c2; --contours: url(motifs/contours_light.png); color-scheme: light; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
+    :root:not([data-theme="light"]) { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --takapo: #64c7d8; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   }
-  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
+  :root[data-theme="dark"] { --bg: #1a1914; --panel: rgba(41,39,30,0.94); --panel-solid: #29271e; --fg: #f1ebda; --muted: #b9b092; --takapo: #64c7d8; --accent: #64c7d8; --on-accent: #1a1914; --line: rgba(217,175,84,0.25); --hover: rgba(100,199,216,0.14); --wind: #64c7d8; --warn: #f0b04a; --bad: #ff6f6f; --scope-1: #8ddde7; --scope-2: #73a1dc; --scope-3: #d9af54; --scope-4: #8e63c9; --heading: #64c7d8; --card-edge: #308493; --btn-line: rgba(100,199,216,0.40); --bldg-label: #ffd7a8; --contours: url(motifs/contours_dark.png); color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
   body { position: fixed; inset: 0; }  /* iOS Safari scrolls a body wider than the screen despite overflow: hidden */
   #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }  /* labels never widen the page */
@@ -75,6 +75,18 @@
   #detail h4 { margin: 8px 0 0; font-size: 13px; }
   #detail h4.qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   #detail h4.qhead .btn { font-weight: 400; text-decoration: none; }
+  /* tonight's schedule in the panel: the full schedule's timeline, current target and tables, kept minimal */
+  #dsch { display: none; flex-direction: column; flex: 1 1 0; min-height: 0; }
+  #dtl { font-size: 11px; color: var(--muted); }
+  #dtl svg { display: block; width: 100%; height: 10px; border-radius: 5px; background: var(--line); overflow: visible; margin-top: 8px; }
+  #dtl .ends { display: flex; justify-content: space-between; gap: 6px; margin-top: 2px; }
+  #dtl .key { display: flex; gap: 8px; }
+  #dtl .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+  #dnow { margin-top: 6px; font-size: 13px; }
+  #dnow svg { width: 12px; height: 12px; vertical-align: -1px; margin-right: 4px; }
+  #dsch .qwrap.fit { flex: 0 1 auto; max-height: 22%; min-height: 0; }   /* Completed and Failed take what they need; Remaining the rest */
+  #dsch td:nth-child(1), #dsch td:nth-child(3) { white-space: nowrap; }
+  #detail .qwrap tbody tr:nth-child(odd) { background: var(--hover); }   /* each observation banded, as the full schedule */
   #detail h2 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; }
   #detail .x { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }
   .kv td:first-child { color: var(--muted); width: 120px; }
@@ -196,12 +208,24 @@
 </div>
 <div id="detail" class="card"><h2><span id="dname"></span><button id="dclose" class="x" title="Close">×</button></h2>
   <table class="kv"><tbody id="dstate"></tbody></table>
-  <h4 class="qhead">Observing queue <a id="dsched" class="btn" href="#" target="_blank" rel="noopener" style="display:none" title="The dynamic scheduler's live schedule for this telescope: all-sky camera, targets and observer settings">Full schedule</a></h4>
+  <h4 class="qhead"><span id="dqtitle">Observing queue</span> <a id="dsched" class="btn" href="#" target="_blank" rel="noopener" style="display:none" title="The dynamic scheduler's live schedule for this telescope: all-sky camera, targets and observer settings">Full schedule</a></h4>
+  <div id="dsch">
+    <div id="dtl"></div>
+    <div id="dnow"></div>
+    <h4>Remaining</h4>
+    <div class="qwrap"><table><thead><tr><th>Start (local)</th><th>Target</th><th>Prog.</th><th>Exposures</th></tr></thead><tbody id="drest"></tbody></table></div>
+    <h4>Completed</h4>
+    <div class="qwrap fit"><table><thead><tr><th>Time (local)</th><th>Target</th><th>Prog.</th><th>Good</th></tr></thead><tbody id="dcompl"></tbody></table></div>
+    <h4>Failed</h4>
+    <div class="qwrap fit"><table><thead><tr><th>Time (local)</th><th>Target</th><th>Prog.</th><th>Why</th></tr></thead><tbody id="dfail"></tbody></table></div>
+  </div>
+  <div id="dold" style="display:contents">
   <div class="qwrap"><table><thead><tr><th>Start (UTC)</th><th>Target</th><th>Filter</th><th>Exp (s)</th><th>Program</th></tr></thead>
   <tbody id="dqueue"></tbody></table></div>
   <h4>Completed observations</h4>
   <div class="qwrap"><table><thead><tr><th>Start–end (UTC)</th><th>Target</th><th>Filter</th><th>Result</th></tr></thead>
   <tbody id="ddone"></tbody></table></div>
+  </div>
 </div>
 <div id="leftstack">
 <div id="sky" class="card">
@@ -873,8 +897,13 @@ function showDetail(id) {
       (moonAltAz && moonAltAz.alt <= 0 ? 'Moon below horizon' : '–')],
     ['Updated (UTC)', esc(lastTel && lastTel.updated_utc ? lastTel.updated_utc : 'no live feed yet')]];
   $('dstate').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
-  // the telescope's own queue when it sends one, else the dynamic scheduler's plan (live mode)
-  const q = (p.queue && p.queue.length) ? p.queue : (mode === 'live' && schedules[id] ? scheduleQueue(schedules[id]) : []);
+  // live with a dynamic schedule: tonight's schedule as on the full schedule page, minimal; else the telescope's own queue
+  const sch = mode === 'live' && !(p.queue && p.queue.length) ? schedules[id] : null;
+  $('dsch').style.display = sch ? 'flex' : 'none';
+  $('dqtitle').textContent = sch ? 'Tonight' : 'Observing queue';
+  $('dold').style.display = sch ? 'none' : 'contents';
+  if (sch) drawPanelSchedule(sch);
+  const q = (p.queue && p.queue.length) ? p.queue : [];
   const ds = (cfg.dynamic_schedule || []).includes(id);
   $('dsched').style.display = ds ? '' : 'none';
   if (ds) $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id);
@@ -1684,15 +1713,95 @@ async function getSchedule(id) {
   }
   return null;
 }
-function scheduleQueue(sch) {   // the panel's queue rows from a schedule: the running block first, then the plan
-  const hmz = iso => iso ? iso.slice(11, 16) : '–';
-  const row = (b, now) => {
-    const ex = (b.setup && b.setup.exposures) || [];
-    return { start_utc: hmz(b.start_utc) + (now ? ' (now)' : ''), target: b.setup ? b.setup.name : b.name,
-      filter: ex.map(e => e.filter).join(', '), exposure_s: ex.map(e => `${e.exptime}×${e.count}`).join(', '),
-      program: b.setup ? b.setup.programme_id : b.programme };
-  };
-  return [].concat(sch.block ? [row(sch.block, true)] : [], (sch.queue || []).map(q => row(q, false)));
+// tonight's schedule in the telescope panel, in the full schedule's format (schedule.html) and kept minimal: the night's
+// timeline (science, idle, weather; sunset to sunrise), the current target, then Remaining, Completed and Failed
+const TL = { science: 'var(--takapo)', idle: '#5d6470', weather: '#d0342c' };
+const TL_GLOW = ['#f2a65e', '#c4607a', '#4a3a78', '#000000'];   // sunset to dark, as the full schedule
+const mjdMs = m => (m - 40587) * 86400e3;
+const hmLocal = t => new Date(t).toLocaleTimeString('en-NZ', { timeZone: cfg.timezone || 'Pacific/Auckland', hour: '2-digit', minute: '2-digit', hour12: false });
+const sunBounds = {};
+function sunsetSunrise(n0, n1) {   // the sunset before the observing night and the sunrise after it
+  const k = n0 + '|' + n1;
+  if (sunBounds[k]) return sunBounds[k];
+  if (!observer) return [n0, n1];
+  const set = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, -1, new Date(n0 - 6 * 3600e3), 1);
+  const rise = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, +1, new Date(n1), 1);
+  return (sunBounds[k] = [set && set.date < n0 ? +set.date : n0, rise ? +rise.date : n1]);
+}
+function panelTimeline(sch) {
+  const sky = sch.sky;
+  if (!sky || !sky.night_start_utc) return '';
+  const n0 = +new Date(sky.night_start_utc), n1 = +new Date(sky.night_end_utc);
+  if (!(n1 > n0)) return '';
+  const [t0, t1] = sunsetSunrise(n0, n1), tn = Date.now(), f = t => Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+  const P = t => (f(t) * 100).toFixed(2) + '%', W = (a, e) => ((f(e) - f(a)) * 100).toFixed(2) + '%';
+  const grad = (gid, cs) => `<linearGradient id="${gid}">${cs.map((c, k) => `<stop offset="${k / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const tip = t => `<title>${esc(t)}</title>`;
+  const out = [`<defs>${grad('dtlDusk', TL_GLOW)}${grad('dtlDawn', [...TL_GLOW].reverse())}<clipPath id="dtlClip"><rect width="100%" height="100%" rx="5"/></clipPath></defs><g clip-path="url(#dtlClip)">`,
+    `<rect x="0" y="0" width="${W(t0, n0)}" height="100%" fill="url(#dtlDusk)">${tip(`Dusk ${hmLocal(t0)}–${hmLocal(n0)}`)}</rect>`,
+    `<rect x="${P(n0)}" y="0" width="${W(n0, n1)}" height="100%" fill="#000000">${tip(`Night ${hmLocal(n0)}–${hmLocal(n1)}`)}</rect>`,
+    `<rect x="${P(n1)}" y="0" width="${W(n1, t1)}" height="100%" fill="url(#dtlDawn)">${tip(`Dawn ${hmLocal(n1)}–${hmLocal(t1)}`)}</rect>`];
+  if (tn > n0) out.push(`<rect x="${P(n0)}" y="0" width="${W(n0, Math.min(tn, n1))}" height="100%" fill="${TL.idle}">${tip('Idle')}</rect>`);
+  const blocks = [...(sch.tonight || [])];
+  if (sch.block && (sch.action === 'start' || sch.action === 'continue') && sch.block.start_mjd) blocks.push({ ...sch.block, end_mjd: tn / 86400e3 + 40587 });
+  const runs = [];   // back-to-back blocks (under a minute apart) as one stretch of science
+  for (const b of blocks.map(b => ({ a: mjdMs(b.start_mjd), e: mjdMs(b.end_mjd), name: b.name })).filter(b => b.e > b.a).sort((x, y) => x.a - y.a)) {
+    const r = runs[runs.length - 1];
+    if (r && b.a - r.e < 60e3) { r.e = Math.max(r.e, b.e); r.names.push(b.name); } else runs.push({ a: b.a, e: b.e, names: [b.name] });
+  }
+  for (const r of runs) out.push(`<rect x="${P(r.a)}" y="0" width="${W(r.a, r.e)}" height="100%" fill="${TL.science}">${tip(`Science ${hmLocal(r.a)}–${hmLocal(r.e)}: ${r.names.length > 3 ? r.names.length + ' targets' : r.names.join(', ')}`)}</rect>`);
+  for (const c of sch.closures || []) {
+    const a = +new Date(c.start_utc), e = c.ongoing ? tn : +new Date(c.end_utc);
+    out.push(`<rect x="${P(a)}" y="0" width="${W(a, Math.max(e, a + 30e3))}" height="100%" fill="${TL.weather}">${tip(`Weather: ${(c.reasons || []).join(', ') || 'closed'} ${hmLocal(a)}–${c.ongoing ? 'now' : hmLocal(e)}`)}</rect>`);
+  }
+  out.push('</g>');
+  if (tn > t0 && tn < t1) out.push(`<line x1="${P(tn)}" x2="${P(tn)}" y1="-4" y2="13" stroke="#000000" stroke-width="4.5" stroke-linecap="round"/>` +
+    `<line x1="${P(tn)}" x2="${P(tn)}" y1="-4" y2="13" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">${tip(`Now ${hmLocal(tn)}`)}</line>`);
+  const key = (k, n) => `<span><span class="sw" style="background:${TL[k]}"></span>${n}</span>`;
+  return `<svg aria-hidden="true">${out.join('')}</svg><div class="ends"><span>Sunset ${hmLocal(t0)}</span>` +
+    `<span class="key">${key('science', 'Science')}${key('idle', 'Idle')}${key('weather', 'Weather')}</span><span>Sunrise ${hmLocal(t1)}</span></div>`;
+}
+function drawPanelSchedule(sch) {
+  const calPid = ((sch.programmes || {}).calibration || {}).programme_id || 'calibration';
+  const pid = e => e.programme_id || ((sch.programmes || {})[e.programme] || {}).programme_id || e.programme || '';
+  const exps = ex => (ex || []).map(e => `${e.filter} ${e.exptime}s×${e.count}`).join(', ');
+  const groupT = ts => { const g = []; for (const t of ts) { const l = g[g.length - 1]; if (l && l.t === t) l.n++; else g.push({ t, n: 1 }); }
+    return g.map(v => `${v.t}s${v.n > 1 ? '×' + v.n : ''}`).join(', '); };
+  $('dtl').innerHTML = panelTimeline(sch);
+  // the current target: the block under way, the flats or darks running, a dome move, or why there is none
+  const fl = sch.flats || {}, cal = sch.calibration || {}, act = sch.action;
+  const mark = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--takapo)" stroke-width="2.5"/></svg>';
+  const words = r => String(r).replace(/^wind_speed_kmh (\S+) > (\S+)/, 'wind $1 km/h (limit $2)').replace(/^wind_gust_kmh (\S+) > (\S+)/, 'gust $1 km/h (limit $2)')
+    .replace(/^humidity_pct (\S+) > (\S+)/, 'humidity $1 % (limit $2)').replace(/^weather state \d+ s old/, 'weather data stale');   // as the full schedule
+  const why = [].concat(sch.reason || []).map(words).join(', ');
+  let now = null;
+  if (['start', 'continue', 'interrupt'].includes(act) && sch.block && sch.block.setup) now = `<b>${esc(sch.block.setup.name)}</b> · ${esc(sch.block.setup.programme_id)}`;
+  else if (act === 'flats') { const x = (fl.sets || []).find(x => x.id === fl.active); now = `<b>${esc(x ? x.name : 'Sky flats')}</b> · ${esc(calPid)}`; }
+  else if (act === 'calibrate') { const x = (cal.sets || []).find(x => x.id === cal.active); now = `<b>${esc(x ? x.name : 'Darks')}</b> · ${esc(calPid)}`; }
+  else if (act === 'open_dome' || act === 'close_dome') now = `<b>${act === 'open_dome' ? 'Open' : 'Close'} the dome</b>`;
+  $('dnow').innerHTML = `${mark}Current target: ${now || `<span style="color:var(--muted)">none${why ? ': ' + esc(why) : ''}</span>`}`;
+  // everything still to come, in time order: dome moves, sky flats, the science queue, then the darks
+  const items = [];
+  for (const q of sch.queue || []) items.push({ t: +new Date(q.start_utc), name: q.setup.name, prog: q.setup.programme_id, exp: exps(q.setup.exposures) });
+  if (['waiting', 'running'].includes(fl.status))
+    for (const q of fl.sequence || []) if (!(act === 'flats' && q.id === fl.active)) items.push({ t: +new Date(q.start_utc), name: `Sky flats ${q.filter}`, prog: calPid, exp: `${q.filter} ${groupT(q.exptimes_s)}` });
+  const first = items.length ? Math.min(...items.map(x => x.t)) : Infinity, last = items.length ? Math.max(...items.map(x => x.t)) : -Infinity;
+  for (const d of sch.dome_plan || [])   // an opening before what it opens for, a closing after what it closes behind (as the full schedule)
+    items.push({ t: d.to === 'open' ? Math.min(+new Date(d.at_utc), first - 1) : Math.max(+new Date(d.at_utc), last + 1), name: d.to === 'open' ? 'Open the dome' : 'Close the dome', prog: '', exp: d.why });
+  items.sort((a, b) => a.t - b.t);
+  for (const x of (cal.sets || []).filter(x => x.status !== 'done' && !(act === 'calibrate' && x.id === cal.active)))
+    items.push({ t: null, name: x.name, prog: calPid, exp: `dark ${x.exptime}s×${x.count}` });
+  $('drest').innerHTML = items.length ? items.map(x => `<tr><td>${x.t ? hmLocal(x.t) : 'after'}</td><td>${esc(x.name)}</td><td>${esc(x.prog)}</td><td>${esc(x.exp)}</td></tr>`).join('')
+    : '<tr><td colspan="4">Nothing more planned tonight</td></tr>';
+  // completed: booked done, or every planned exposure good; failed: the rest (as the full schedule), most recent first
+  const all = [...(sch.tonight || [])].reverse(), planned = e => e.exposures ? e.exposures.length : null;
+  const complete = e => e.status === 'done' || (planned(e) != null && planned(e) > 0 && e.n_good >= planned(e));
+  const t = e => `${hmLocal(mjdMs(e.start_mjd))}–${hmLocal(mjdMs(e.end_mjd))}`, good = e => `${e.n_good}/${planned(e) ?? e.n_exp}`;
+  const shortWhy = r => !r ? '–' : /^cloud/.test(r) ? 'cloud' : /wind|gust/.test(r) ? 'wind' : /rain/.test(r) ? 'rain' : /humid/.test(r) ? 'humidity' :
+    /target of opportunity/.test(r) ? 'interrupted' : /weather state/.test(r) ? 'no weather data' : r.length > 30 ? r.slice(0, 28) + '…' : r;
+  const done = all.filter(complete), failed = all.filter(e => !complete(e));
+  $('dcompl').innerHTML = done.length ? done.map(e => `<tr><td>${t(e)}</td><td>${esc(e.name)}</td><td>${esc(pid(e))}</td><td>${good(e)}</td></tr>`).join('') : '<tr><td colspan="4">None yet</td></tr>';
+  $('dfail').innerHTML = failed.length ? failed.map(e => `<tr><td>${t(e)}</td><td>${esc(e.name)}</td><td>${esc(pid(e))}</td><td>${esc(shortWhy(e.reason))}</td></tr>`).join('') : '<tr><td colspan="4">None</td></tr>';
 }
 // live telescope status (config status_telescopes): status/<tel>/<date>_<tel>_status.json, written by the telescope into
 // the observatory folder and synced here every 5 s; the latest state, overwritten in place
