@@ -927,6 +927,7 @@ function applyTelescopes(st) {
     o.el.className = 'label scope' + (cc ? ' ' + cc : '');
   }
   updatePanelSummary();
+  checkBeamClash();
   if (selected) showDetail(selected);
   const ref = now();
   let txt = 'Telescopes: ';
@@ -2199,11 +2200,89 @@ function placeLabels() {
   const az = Math.atan2(camera.position.x - controls.target.x, -(camera.position.z - controls.target.z));
   $('needle').style.transform = `rotate(${-THREE.MathUtils.radToDeg(az) + 180}deg) translateY(-14px)`;
 }
+// ---------- easter egg: two telescope beams that cross clash, with a synthesised sabre clash and sparks ----------
+const clashing = new Set(), sparks = [];
+let audioCtx = null;
+function beamSeg(o) {   // a beam's axis: from its dome along its pointing, BEAM_LEN long
+  const a = o.beam.position.clone(), d = new THREE.Vector3(0, 1, 0).applyQuaternion(o.beam.quaternion);
+  return [a, d];
+}
+function closestOnBeams(a1, d1, a2, d2) {   // the closest points of two beam axes (parameters in metres along each)
+  const w = a1.clone().sub(a2), b = d1.dot(d2), d = d1.dot(w), e = d2.dot(w), den = 1 - b * b;
+  let s1 = den > 1e-9 ? (b * e - d) / den : 0, s2 = den > 1e-9 ? (e - b * d) / den : e;
+  s1 = Math.min(BEAM_LEN, Math.max(0, s1)); s2 = Math.min(BEAM_LEN, Math.max(0, d2.dot(a1.clone().addScaledVector(d1, s1).sub(a2))));
+  s1 = Math.min(BEAM_LEN, Math.max(0, d1.dot(a2.clone().addScaledVector(d2, s2).sub(a1))));
+  return [a1.clone().addScaledVector(d1, s1), a2.clone().addScaledVector(d2, s2), s1, s2];
+}
+function checkBeamClash() {
+  const on = Object.values(scopeObjs).filter(o => o.beam.visible);
+  const now = new Set();
+  for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+    const [a1, d1] = beamSeg(on[i]), [a2, d2] = beamSeg(on[j]), [p1, p2, s1, s2] = closestOnBeams(a1, d1, a2, d2);
+    const r = s => 0.6 + (BEAM_END_R - 0.6) * s / BEAM_LEN;   // the beam's radius that far out (the cylinder widens)
+    if (p1.distanceTo(p2) > r(s1) + r(s2)) continue;
+    const key = on[i].s.id + '|' + on[j].s.id;
+    now.add(key);
+    if (!clashing.has(key)) clash(p1.clone().add(p2).multiplyScalar(0.5), on[i], on[j]);
+  }
+  clashing.clear(); now.forEach(k => clashing.add(k));
+}
+function clash(at, o1, o2) {
+  clashSound();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const n = 90, pos = new Float32Array(3 * n), vel = [], cols = new Float32Array(3 * n);
+  const c1 = new THREE.Color(COLORS[o1.s.colour % COLORS.length]), c2 = new THREE.Color(COLORS[o2.s.colour % COLORS.length]), white = new THREE.Color(0xffffff);
+  for (let k = 0; k < n; k++) {
+    pos.set([at.x, at.y, at.z], 3 * k);
+    const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(6 + 30 * Math.random());
+    vel.push(v);
+    const c = (k % 3 === 0 ? white : k % 2 ? c1 : c2);
+    cols.set([c.r, c.g, c.b], 3 * k);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 3, vertexColors: true, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(pts);
+  sparks.push({ pts, vel, t0: performance.now(), last: performance.now() });
+}
+function updateSparks(t) {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const sp = sparks[i], age = (t - sp.t0) / 1000, dt = Math.min(0.05, (t - sp.last) / 1000);
+    sp.last = t;
+    const p = sp.pts.geometry.attributes.position;
+    sp.vel.forEach((v, k) => { v.y -= 25 * dt; p.setXYZ(k, p.getX(k) + v.x * dt, p.getY(k) + v.y * dt, p.getZ(k) + v.z * dt); });
+    p.needsUpdate = true;
+    sp.pts.material.opacity = Math.max(0, 1 - age / 1.2);
+    if (age > 1.2) { scene.remove(sp.pts); sp.pts.geometry.dispose(); sp.pts.material.dispose(); sparks.splice(i, 1); }
+  }
+}
+function clashSound() {   // synthesised: a noise crack, a falling buzz and a low hum (browsers allow it after a click or tap)
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ctx = audioCtx, t = ctx.currentTime, out = ctx.createGain();
+    out.gain.setValueAtTime(0.35, t); out.connect(ctx.destination);
+    const len = Math.floor(ctx.sampleRate * 0.25), buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const noise = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), ng = ctx.createGain();
+    noise.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.8; ng.gain.value = 0.9;
+    noise.connect(bp).connect(ng).connect(out); noise.start(t);
+    for (const [f0, f1, type, g0] of [[920, 180, 'sawtooth', 0.25], [1380, 260, 'square', 0.12], [95, 80, 'sawtooth', 0.18]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.35);
+      g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      o.connect(g).connect(out); o.start(t); o.stop(t + 0.62);
+    }
+  } catch (e) { /* no audio here */ }
+}
+
 function animate(t) {
   requestAnimationFrame(animate);
   stepReplay(t || performance.now());
   controls.update();
   updatePrecip(t || performance.now());
+  updateSparks(performance.now());
   renderer.render(scene, camera);
   placeLabels();
 }
