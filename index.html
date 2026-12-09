@@ -805,18 +805,21 @@ function condText(p) {
   if (cc === 'fault' && p.fault_reason) return 'Fault: ' + p.fault_reason;
   return COND_TEXT[cc] + (rs.length ? ': ' + rs.join(', ') : '');
 }
+const weatherWarnings = id => !(STREAM === 'sim' && schedules[id] && schedules[id].weather_warnings === false);
 function siteClosure(p, id) {
   // A telescope that reports its state (its feed or its status file, real or simulated) is shown as it reports it: its
   // own state takes priority over what the site would presume. Only a telescope without a report is presumed closed when
   // the weather is beyond its limits (rain or snow, wind, humidity) or the all-sky camera shows cloud, the reasons in
   // priority order (cloud last); the weather panel shows the limits either way. A reporting telescope that is operating
   // (shutter open, or without a shutter report not closed or parked) while the weather is beyond its limits (rain or
-  // snow, wind, humidity, including their stand-downs; cloud is not a safety limit) enters the fault state to warn; on the
-  // real stream only, the simulated stream showing its simulation as it reports itself.
+  // snow, wind, humidity, including their stand-downs; cloud is not a safety limit) enters the fault state to warn. The
+  // simulated stream may have weather warnings switched off (the scheduler's dispatch sim_weather_warnings, recorded in
+  // its schedule); the real stream always has them.
+  if (!p && !weatherWarnings(id)) return p;
   if (p) {
     const beyond = weatherReasons(id);
     const operating = p.shutter ? p.shutter === 'open' : !/closed|park|stow/i.test(p.status || '');
-    if (STREAM === 'sim' || !beyond.length || !operating || condClass(p) === 'fault') return p;   // real telescopes only
+    if (!weatherWarnings(id) || !beyond.length || !operating || condClass(p) === 'fault') return p;
     return { ...p, condition: 'fault', fault_reason: `operating beyond its weather limits (${byPriority(beyond).join(', ')})` };
   }
   const site = [...weatherReasons(id), ...(clouded ? ['cloud'] : [])];

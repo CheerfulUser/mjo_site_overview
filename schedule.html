@@ -684,14 +684,16 @@ function drawSchedule() {
   // banner: weather limits first, then any other reason the scheduler closes
   const b = $('banner');
   const closeReasons = disp && disp.action === 'close' ? [].concat(disp.reason || []) : [];
-  if (lim.bad.length || closeReasons.length) {
+  // weather warnings: always on the real stream; the simulated stream's schedule says whether they are switched off
+  const wxOn = !(disp && disp.stream === 'sim' && disp.weather_warnings === false);
+  if (wxOn && (lim.bad.length || closeReasons.length)) {
     // the limits beyond now and the scheduler's stand-downs (closures for the same reasons), in closure priority
     const prio = s => /rain|snow/.test(s) ? 0 : /wind|gust/.test(s) ? 1 : /humid/.test(s) ? 2 : /cloud/.test(s) ? 3 : 4;
     const sub = [...lim.bad, ...closeReasons.filter(x => /stand-down/.test(x)).map(words)].sort((a, b) => prio(a) - prio(b));
     cls('banner', 'bad');
     put('banner', `WEATHER LIMIT: CLOSE ${esc(NAMES[TEL] || TEL)}` +
       `<span class="sub">${esc(sub.join(' · ') || closeReasons.map(words).join(' · '))}</span>`);
-  } else if (lim.warn.length) {
+  } else if (wxOn && lim.warn.length) {
     cls('banner', 'warn');
     put('banner', `Approaching weather limit<span class="sub">${esc(lim.warn.join(' · '))}</span>`);
   } else { cls('banner', ''); put('banner', ''); }
