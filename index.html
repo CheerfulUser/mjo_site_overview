@@ -1770,13 +1770,24 @@ const schedules = {};
 const lastStatus = {};   // the last good status file read per telescope and stream
 // a night's date: the local date of the time 13 h earlier (the scheduler's rule: a new night from 13:00 local)
 const nightDate = (t, back = 0) => new Date(t.getTime() - (13 + 24 * back) * 3600e3).toLocaleDateString('en-CA', { timeZone: cfg.timezone || 'Pacific/Auckland' });
-async function getSchedule(id) {
-  for (const back of [0, 1]) {
-    const d = nightDate(new Date(), back), s = await getJSON(`${schedDir(id)}${d}_${id}_schedule.json`).catch(() => null);
-    if (s) return s;
-  }
-  return null;
+// one night's schedule file: its contents, 'missing' (not written: 404) or null (the read failed: keep what is shown)
+async function fetchNight(path) {
+  try {
+    const r = await fetch(path + '?t=' + Date.now(), { cache: 'no-store' });
+    if (r.status === 404) return 'missing';
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }   // network error, or a page that is not JSON
 }
+// tonight's schedule; last night's only while tonight's is not yet written (the minutes after 13:00). A failed read
+// gives null, so the page keeps the copy it has instead of jumping to the other night
+async function getSchedule(id) {
+  const s0 = await fetchNight(`${schedDir(id)}${nightDate(new Date(), 0)}_${id}_schedule.json`);
+  if (s0 !== 'missing') return s0;
+  return fetchNight(`${schedDir(id)}${nightDate(new Date(), 1)}_${id}_schedule.json`);
+}
+// whether a read schedule should replace the held one: never by a failed read, never by an older night
+const takeSchedule = (held, s) => s === 'missing' ? (held && held.night === nightDate(new Date(), 0) ? held : null) :
+  s ? (held && held.night > s.night ? held : s) : held;
 // tonight's schedule in the telescope panel, in the full schedule's format (schedule.html) and kept minimal: the night's
 // timeline (science, idle, weather; sunset to sunrise), the current target, then Remaining, Completed and Failed
 const TL = { science: 'var(--takapo)', idle: '#5d6470', weather: '#d0342c' };
@@ -1989,7 +2000,7 @@ async function pollLive() {
   if (mode !== 'live') return;
   const [tel0, wx, al, rn] = await Promise.all(['telescope_state.json', 'weather_state.json', 'alerts_state.json', 'rain_state.json']
     .map(n => getJSON(n).catch(() => null)));
-  await Promise.all((cfg.dynamic_schedule || []).map(async id => { const s = await getSchedule(id); if (s) schedules[id] = s; }));
+  await Promise.all((cfg.dynamic_schedule || []).map(async id => { const s = takeSchedule(schedules[id], await getSchedule(id)); if (s) schedules[id] = s; else delete schedules[id]; }));
   pollTours();
   const status = {};
   // each telescope's last good status is kept through a failed or mid-write read (withStatus drops it once too old)

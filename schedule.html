@@ -996,14 +996,24 @@ function drawImage() {
 let LON = 170.465;
 // a night's date: the local date of the time 13 h earlier (the scheduler's rule: a new night from 13:00 local)
 const nightDate = (t, back = 0) => new Date(t.getTime() - (13 + 24 * back) * 3600e3).toLocaleDateString('en-CA', { timeZone: cfg.timezone || 'Pacific/Auckland' });
-async function getSchedule() {
-  const t = new Date();
-  for (const back of [0, 1]) {
-    const d = nightDate(t, back), s = await getJSON(`${schedDir(TEL)}${d}_${TEL}_schedule.json`);
-    if (s) return s;
-  }
-  return null;
+// one night's schedule file: its contents, 'missing' (not written: 404) or null (the read failed: keep what is shown)
+async function fetchNight(path) {
+  try {
+    const r = await fetch(path + '?t=' + Date.now(), { cache: 'no-store' });
+    if (r.status === 404) return 'missing';
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }   // network error, or a page that is not JSON
 }
+// tonight's schedule; last night's only while tonight's is not yet written (the minutes after 13:00). A failed read
+// gives null, so the page keeps the copy it has instead of jumping to the other night
+async function getSchedule(id) {
+  const s0 = await fetchNight(`${schedDir(id)}${nightDate(new Date(), 0)}_${id}_schedule.json`);
+  if (s0 !== 'missing') return s0;
+  return fetchNight(`${schedDir(id)}${nightDate(new Date(), 1)}_${id}_schedule.json`);
+}
+// whether a read schedule should replace the held one: never by a failed read, never by an older night
+const takeSchedule = (held, s) => s === 'missing' ? (held && held.night === nightDate(new Date(), 0) ? held : null) :
+  s ? (held && held.night > s.night ? held : s) : held;
 // live telescope position: the site's telescope feed (telescope_state.json) where it has this telescope, else the
 // telescope's own status file (status/<tel>/<stream>/<date>_<tel>_status.json, synced every 5 s; the simulated stream uses
 // only its status file); live while no older than
@@ -1064,12 +1074,12 @@ async function poll() {
     return;
   }
   // keep the last good copy of each source: a failed or empty read never blanks the page (ages show staleness)
-  const [d, w, v, l, tf, ts] = await Promise.all([getSchedule(), getJSON('weather_state.json'), getJSON('clouds/sky_view.json'),
+  const [d, w, v, l, tf, ts] = await Promise.all([getSchedule(TEL), getJSON('weather_state.json'), getJSON('clouds/sky_view.json'),
     lsstOn ? getJSON('lsst/footprint.json') : Promise.resolve(null), getJSON('telescope_state.json'), getTelStatus()]);
   if (tf) telFeed = tf;   // the last good copy is kept through a failed or mid-write read; telLive() drops it once stale
   if (ts) telStatus = ts;
   if (l) lsst = l;
-  if (d) disp = d;
+  disp = takeSchedule(disp, d);
   if (w) wx = w;
   if (v) sv = v;
   draw();
@@ -1136,7 +1146,7 @@ async function resolveTarget(q) {
   // tonight's targets: this telescope's schedule, then the other telescopes'
   const scheds = [[TEL, disp]];
   for (const t of (cfg.dynamic_schedule || []).filter(t => t !== TEL)) {
-    for (const back of [0, 1]) { const s = await getJSON(`${schedDir(t)}${nightDate(new Date(), back)}_${t}_schedule.json`); if (s) { scheds.push([t, s]); break; } }
+    const s = await getSchedule(t); if (s && s !== 'missing') scheds.push([t, s]);
   }
   for (const exact of [true, false]) {
     for (const [t, s] of scheds) {
