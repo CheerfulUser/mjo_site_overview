@@ -170,6 +170,8 @@
              background: radial-gradient(ellipse at 50% 115%, #308493 0%, #1a3447 48%, #0c1820 100%);  /* Takapo rising into Takamana */
              transition: opacity 0.9s ease; }
   #loading.done { opacity: 0; pointer-events: none; }
+  /* the full schedule as a layer over the monitor (schedule.html in a frame), so the monitor never unloads */
+  #schedlayer { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 300; background: var(--bg); }
   #loading .emblem { width: min(240px, 60vw); aspect-ratio: 1; display: block; }
   #loading h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: 0.3px; }
   #loading .bar { width: min(260px, 70vw); height: 4px; border-radius: 2px; background: rgba(241, 235, 218, 0.18); overflow: hidden; }
@@ -2445,6 +2447,7 @@ function clashSynth() {   // a noise crack, a falling buzz and a low hum
 
 function animate(t) {
   requestAnimationFrame(animate);
+  if (schedLayer) return;   // the full schedule covers the view: no need to draw it
   stepReplay(t || performance.now());
   controls.update();
   updatePrecip(t || performance.now());
@@ -2474,12 +2477,41 @@ document.querySelector('#panel h1').addEventListener('click', e => {
 document.querySelector('#wind .top').addEventListener('click', () => {
   if (document.body.classList.contains('compact')) $('leftstack').classList.toggle('collapsed');
 });
+// the Full schedule opens as a layer over the monitor (schedule.html in a frame), so coming back is instant in every
+// browser: the monitor is never unloaded. It is a history entry: Back, or the schedule's Site monitor button, closes it.
+// A modified click (new tab or window) still follows the link
+let schedLayer = null;
+function openSchedule(url) {
+  schedLayer = document.createElement('iframe');
+  schedLayer.id = 'schedlayer'; schedLayer.title = 'Full schedule'; schedLayer.src = url;
+  document.body.appendChild(schedLayer);
+  history.pushState({ schedule: url }, '');
+}
+function closeSchedule() {
+  if (!schedLayer) return;
+  schedLayer.remove(); schedLayer = null;
+  // follow the theme and stream if they were changed on the schedule
+  let t = theme, v = STREAM;
+  try { t = localStorage.getItem('mjo3d-theme') || 'auto'; v = localStorage.getItem('mjo_stream') === 'sim' ? 'sim' : 'real'; } catch (e) { /* storage unavailable */ }
+  if (t !== theme) { theme = t; applyTheme(); }
+  if (v !== STREAM) setStream(v); else if (mode === 'live') pollLive();
+}
+window.addEventListener('popstate', e => { if (!(e.state && e.state.schedule)) closeSchedule(); });
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || e.data !== 'mjo-home') return;
+  if (history.state && history.state.schedule) history.back(); else closeSchedule();
+});
 // in replay the Full schedule button opens that night's schedule replay at the time shown
 $('dsched').addEventListener('click', () => {
   const id = $('dsched').dataset.tel;
   if (!id) return;
   $('dsched').href = 'schedule.html?tel=' + encodeURIComponent(id) + streamQ() +
     (mode === 'replay' && replay ? `&date=${nightDate(now())}&t=${now().toISOString().slice(0, 19)}Z` : '');
+});
+$('dsched').addEventListener('click', e => {   // after the handler above has set the link
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !$('dsched').dataset.tel) return;
+  e.preventDefault();
+  openSchedule($('dsched').href);
 });
 function updatePanelSummary() {
   const rows = [...document.querySelectorAll('#scopes tbody tr')];

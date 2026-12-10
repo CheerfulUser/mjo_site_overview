@@ -1087,6 +1087,10 @@ async function poll() {
 // back to the site monitor: when this page was opened from it, go back, so the browser restores the monitor from its
 // back-forward cache at once instead of loading the whole 3D view again; otherwise the link loads it
 $('home').addEventListener('click', e => {
+  // opened as the monitor's schedule layer: ask the monitor to close it
+  let embedded = false;
+  try { embedded = window.parent !== window && window.parent.location.origin === location.origin; } catch (err) { /* another site's frame */ }
+  if (embedded) { e.preventDefault(); window.parent.postMessage('mjo-home', location.origin); return; }
   let fromMonitor = false;
   try { const r = new URL(document.referrer); fromMonitor = r.origin === location.origin && /\/(index\.html)?$/.test(r.pathname) && r.pathname.replace(/index\.html$/, '') === new URL('./', location.href).pathname; } catch (err) { /* no referrer */ }
   if (fromMonitor && history.length > 1) { e.preventDefault(); history.back(); }
