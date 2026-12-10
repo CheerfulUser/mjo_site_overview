@@ -1084,6 +1084,13 @@ async function poll() {
   if (v) sv = v;
   draw();
 }
+// back to the site monitor: when this page was opened from it, go back, so the browser restores the monitor from its
+// back-forward cache at once instead of loading the whole 3D view again; otherwise the link loads it
+$('home').addEventListener('click', e => {
+  let fromMonitor = false;
+  try { const r = new URL(document.referrer); fromMonitor = r.origin === location.origin && /\/(index\.html)?$/.test(r.pathname) && r.pathname.replace(/index\.html$/, '') === new URL('./', location.href).pathname; } catch (err) { /* no referrer */ }
+  if (fromMonitor && history.length > 1) { e.preventDefault(); history.back(); }
+});
 $('restbody').addEventListener('click', e => {
   if (e.target.closest('a')) return;   // a source link opens; it does not select the row
   const tr = e.target.closest('tr[data-id]');

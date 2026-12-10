@@ -2162,6 +2162,14 @@ function setStream(v) {
   if (mode === 'live') pollLive();
 }
 $('s-sim').onchange = e => setStream(e.target.checked ? 'sim' : 'real');
+// restored from the back-forward cache (back from the full schedule): refresh the live data at once, and follow a
+// stream switched on the schedule page
+window.addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  let v = STREAM;
+  try { v = localStorage.getItem('mjo_stream') === 'sim' ? 'sim' : 'real'; } catch (err) { /* storage unavailable */ }
+  if (v !== STREAM) setStream(v); else if (mode === 'live') pollLive();
+});
 applyStream();
 $('m-live').onclick = () => setMode('live');
 $('m-replay').onclick = () => setMode('replay');
